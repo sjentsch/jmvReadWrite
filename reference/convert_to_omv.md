@@ -122,10 +122,10 @@ nmeOut <- tempfile(fileext = ".omv")
 saveRDS(jmvReadWrite::ToothGrowth, nmeInp)
 jmvReadWrite::convert_to_omv(fleInp = nmeInp, fleOut = nmeOut)
 cat(list.files(dirname(nmeOut), basename(nmeOut)))
-#> file1faa5f85e4f1.omv
+#> file23ed5fb9873d.omv
 # -> "file[...].omv" ([...] contains a random combination of numbers / characters
 cat(file.info(nmeOut)$size)
-#> 2525
+#> 2520
 # -> 2448 (size may differ on different OSes)
 cat(str(jmvReadWrite::read_omv(nmeOut, sveAtt = FALSE)))
 #> 'data.frame':    60 obs. of  7 variables:
@@ -159,9 +159,9 @@ nmeOut <- tempfile(fileext = ".omv")
 write.csv(jmvReadWrite::ToothGrowth, nmeInp)
 jmvReadWrite::convert_to_omv(fleInp = nmeInp, fleOut = nmeOut)
 cat(list.files(dirname(nmeOut), basename(nmeOut)))
-#> file1faa10959425.omv
+#> file23ed77335d13.omv
 cat(file.info(nmeOut)$size)
-#> 2197
+#> 2192
 # -> 2104 (size may differ acc. to OS; the size is smaller than for the RDS-file
 # because CSV can store fewer attributes, e.g., labels)
 cat(str(jmvReadWrite::read_omv(nmeOut, sveAtt = FALSE)))

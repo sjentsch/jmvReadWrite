@@ -1,4 +1,4 @@
-compute <- function(crrCmd = c(), dtaFrm = NULL) {
+compute_omv <- function(crrCmd = c(), dtaFrm = NULL) {
     # jamovi Computed variables
     # https://raw.githubusercontent.com/jamovi/jamovi/current-dev/client/main/vareditor/formulatoolbar.js
     # on Linux: curl -s https://raw.githubusercontent.com/jamovi/jamovi/current-dev/client/main/vareditor/formulatoolbar.js | grep "^\s*descriptions" | cut -d\' -f2 | sed 's/ <i>//' | sed 's/<\/i> //' | sed 's/<\/i>,/,/' | sort
@@ -28,7 +28,9 @@ compute <- function(crrCmd = c(), dtaFrm = NULL) {
     cmpJMV <- gsub(paste0("\\(", cmpVrF), "([VARNAMES]", cmpJMV)
     # check whether all variables are contained in the data
     cmpVrF <- fixVar(strSpl(cmpVrF, "\\s*,\\s*|\\s* \\s*"), crrCmd, names(dtaFrm))
-    if (any(any(grepl("^#", cmpVrF)))) stop(sprintf("Variable \"%s\" is not contained in the data, formula can't be calculated:\n \"%s\"\n\n", cmpVrF[grepl("^#", cmpVrF)], crrCmd))
+    if (any(any(grepl("^#", cmpVrF)))) {
+        stop(sprintf("Variable \"%s\" is not contained in the data, formula can't be calculated:\n \"%s\"\n\n", cmpVrF[grepl("^#", cmpVrF)], crrCmd))
+    }
 
     # jamovi-functions ========================================================
     # ABS(number): Returns the absolute value of a number
@@ -623,7 +625,8 @@ fixVar <- function(vecVar = c(), crrSPS = c(), allVar = "") {
                 vecVar[selVar[j - 1]] <- ""
             }
         }
-        # (2) replace the variable name with the variable name from the column header if it is not a perfect match (i.e., if lower- / uppercase don't match up)
+        # (2) replace the variable name with the variable name from the column header if it is not a perfect match
+        # (i.e., if lower- / uppercase don't match up)
         if  (any(grepl(paste0("^", vecVar[selVar[j]], "$"), allVar, ignore.case = TRUE)) &&
             !any(grepl(paste0("^", vecVar[selVar[j]], "$"), allVar, ignore.case = FALSE))) {
             vecVar[selVar[j]] <- allVar[grepl(paste0("^", vecVar[selVar[j]], "$"), allVar, ignore.case = TRUE)]
@@ -705,14 +708,18 @@ cmdClR <- function(strCmd = "", rplCmd = c()) {
         strCmd <- paste0("se <- function(x) sd(x, na.rm = TRUE) / sqrt(sum(!is.na(x))); ", strCmd)
     }
     if (grepl("split\\(", strCmd)) {
-        strCmd <- paste0("split <- function(x, sep = ",", piece = NA) { x <- as.character(x); ",
-                                                                       "if (is.na(piece)) {",
-                                                                       " as.factor(unname(vapply(x, function(c) paste(strsplit(c, sep)[[1]], collapse = " "), character(1)))) ", 
-                                                                       "} else if (piece > 0) {",
-                                                                       " as.factor(unname(vapply(x, function(c) strsplit(c, sep)[[1]][piece], character(1)))) ",
-                                                                       "} else {",
-                                                                       "  as.factor(rep(NA, length(x))) ",
-                                                                       "} }; ", strCmd)
+        strCmd <- paste("split <- function(x, sep = \",\", piece = NA) {",
+                        "  x <- as.character(x)",
+                        "  if (is.na(piece)) {",
+                        "    as.factor(unname(vapply(x, function(c) paste(strsplit(c, sep)[[1]], collapse = \" \"), character(1))))",
+                        "  } else if (piece > 0) {",
+                        "    as.factor(unname(vapply(x, function(c) strsplit(c, sep)[[1]][piece], character(1))))",
+                        "  } else {",
+                        "    as.factor(rep(NA, length(x)))",
+                        "} }; ",
+                        strCmd,
+                        collapse = "\n")
+    }
     # replace [VARNAMES] with X (used for apply-function), put function(X) in front of the command
     paste0("function(X) ", gsub("\\[VARNAMES\\]", "X", strCmd))
 }

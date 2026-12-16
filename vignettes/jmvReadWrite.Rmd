@@ -34,6 +34,11 @@ from within `jamovi` by becoming part of the `Rj` module (where you can use it
 by writing R commands, documented below), and via the `jTransform` module that
 provides a graphical user interface for most helper functions.
 
+If you find the package useful, please cite it as:
+<div style = "background-color:rgb(245, 245, 245); padding: 20px 20px 1px; border-radius:5px;">
+`r format(citation("jmvReadWrite"), style = "html")`
+</div></br>
+
 ## Installation
 
 In R, you can either install a stable version of `jmvReadWrite` which is
@@ -74,7 +79,7 @@ The results should be identical apart from that the table output looks nicer in
 other cosmetic differences.
 
 If you want to copy the syntax generated in jamovi, you have to switch on the
-[`Syntax Mode`](https://jamovi.readthedocs.io/en/latest/usermanual/um_6_jamovi_and_R.html#syntax-mode).
+[`Syntax Mode`](https://jamovi.readthedocs.io/en/latest/usermanual/um_6_jamovi_and_R/#syntax-mode).
 Afterwards, the syntax is shown at the top of the analysis and can be copied
 from there.
 
@@ -82,11 +87,11 @@ from there.
 fleOMV <- system.file("extdata", "ToothGrowth.omv", package = "jmvReadWrite")
 data <- jmvReadWrite::read_omv(fleOMV)
 # if the "jmv"-package is installed, we can run a test analysis with the data
-if ("jmv" %in% rownames(installed.packages())) {
+if (nzchar(system.file(package = "jmv"))) {
     jmv::ANOVA(
         formula = len ~ supp + dose + supp:dose,
         data = data,
-        effectSize = c("omega"),
+        effectSize = "omega",
         modelTest = TRUE,
         homo = TRUE,
         norm = TRUE)
@@ -114,7 +119,7 @@ data <- jmvReadWrite::read_omv(fleOMV, getSyn = TRUE)
 if (length(attr(data, "syntax")) >= 2) {
     attr(data, "syntax")
     # if the "jmv"-package is installed, we can run the analyses in "syntax"
-    if ("jmv" %in% rownames(installed.packages())) {
+    if (nzchar(system.file(package = "jmv"))) {
         eval(parse(text = attr(data, "syntax")[[1]]))
         eval(parse(text = paste0("result = ", attr(data, "syntax")[[2]])))
         names(result)
@@ -150,7 +155,7 @@ names(wrtDta)
 # check whether the file was written to the disk, get the file information (size, etc.)
 # and delete the file afterwards
 list.files(".", "Trial.omv")
-file.info("Trial.omv")
+file.info("Trial.omv")[, c("size", "isdir", "mode")]
 unlink("Trial.omv")
 ```
 
@@ -190,8 +195,18 @@ other columns.
 `jmvReadWrite` contains a number of helper functions that assist you with data
 management tasks that are frequently required:
 
+* [`aggregate_omv`](https://sjentsch.github.io/jmvReadWrite/reference/aggregate_omv.html):
+  Aggregates data (calculating, e.g., mean, median, etc.) from data sets in long
+  format.
+
 * [`arrange_cols_omv`](https://sjentsch.github.io/jmvReadWrite/reference/arrange_cols_omv.html):
   Re-arranges the columns of your data file in a requested order.
+
+* [`combine_cols_omv`](https://sjentsch.github.io/jmvReadWrite/reference/combine_cols_omv.html):
+  Combines the data from two columns into one. The function assumes that the data contained in
+  the two columns are the same. It checks for (and thereby ensures) equality and replaces missing
+  values in one column by replacing those with values from the second column (if those are not
+  missing as well).
 
 * [`convert_to_omv`](https://sjentsch.github.io/jmvReadWrite/reference/convert_to_omv.html):
   Converts data sets from other file formats into jamovi-format. This function
@@ -203,13 +218,24 @@ management tasks that are frequently required:
   a repository such as OSF, or for generated data sets, e.g. those used in
   teaching.
 
+* [`distances_omv`](https://sjentsch.github.io/jmvReadWrite/reference/distances_omv.html):
+  Calculates a wide range of distances measures (for continuous, frequency or binary data).
+  If can be determined, whether the calculation of the distances should be carried out
+  between columns / variables or between rows / units of observation. The original data can
+  be standardized before the distances are calculated.
+
+* [`label_vars_omv`](https://sjentsch.github.io/jmvReadWrite/reference/label_vars_omv.html):
+  Labels columns / variables in jamovi data files, using either a CSV file, a data frame (each
+  containing two columns, one with the variable names, the other with the variable labels), or
+  a character vector with the variable labels.
+
 * [`long2wide_omv`](https://sjentsch.github.io/jmvReadWrite/reference/long2wide_omv.html):
-  Convert a data set from long to wide format: Time points for repeated
+  Converts a data set from long to wide format: Time points for repeated
   measurements are arranged as rows in the original and converted into
   columns.
 
 * [`wide2long_omv`](https://sjentsch.github.io/jmvReadWrite/reference/wide2long_omv.html):
-  Convert a data set from wide to long format: Time points for repeated
+  Converts a data set from wide to long format: Time points for repeated
   measurements are arranged as columns in the original and converted into
   rows.
 
@@ -223,6 +249,9 @@ management tasks that are frequently required:
 
 * [`sort_omv`](https://sjentsch.github.io/jmvReadWrite/reference/sort_omv.html):
   Sort a data set according to one or more variable(s).
+
+* [`transform_vars_omv`](https://sjentsch.github.io/jmvReadWrite/reference/transform_vars_omv.html):
+  Transform skewed variables (aiming at they better conform to a normal distribution).
 
 * [`transpose_omv`](https://sjentsch.github.io/jmvReadWrite/reference/transpose_omv.html):
   Transpose a data set: Make rows into columns and vice versa.

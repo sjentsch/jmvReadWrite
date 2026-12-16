@@ -1,21 +1,21 @@
 # CRAN Notes - jmvReadWrite
 
 ## Current version
-0.4.6
-* ensure that the `dataType` attribute is preserved / honoured by `write_omv` (earlier on, the data type
-  of a variable / column was determined by a logic and my have changed the class of this column)
-* fixed a bug leading to an error in `write_omv` when columns where completely empty (i.e., if they contained
-  only NAs; incl. the respective unit tests)
-* reduced cyclomatic complexity for `replace_omv`, `wide2long_omv`, and  `jmvAtt`
+0.4.15
+
+* `transform_vars_omv`: ensure that only positive OR negative transformations are applied to one variable (both
+  transformations have the same suffix and would be overwritten; variables are either positively OR negatively skewed,
+  hence there is no requirement for applying both types of transformations)
+* account for a change in `haven` (R-package; additional attribute: `haven_meta`)
+* fixing typos and small bugs, and improving unit tests (e.g., limit line length)
 
 ## Test environments
 * `devtools::check()`
-  - local (Ubuntu 22.04, R 4.4 x86_64-pc-linux-gnu): 0 errors, 0 warnings, 0 notes
-* `rhub::rc_submit(platforms=c("linux", "windows", "macos", "macos-arm64"))`
-  - linux (r-devel), windows (r-devel), macos (r-devel), macos-arm64 (r-devel):
-    0 errors, 0 warnings, 2 notes (about files found in the main directory; but these files are correctly excluded in .Rbuildignore which rhub doesn't seem to honour)
+  - local (Ubuntu 24.04, R 4.6 x86_64-pc-linux-gnu): 0 errors, 0 warnings, 0 notes
+* `R CMD check` (on .tar.gz)
+  - local (Ubuntu 24.04, R 4.6 x86_64-pc-linux-gnu): Status: OK
+* `rhub::rc_submit(platforms=c("linux", "windows", "macos-arm64", "mkl", "nold"))`
+  - linux (r-devel), windows (r-devel), mkl, nold: Status: OK for these OSes / containers
+  - macos-arm64 (r-devel) currently doesn't run through because of an issue on rhub (problem when setting up dependencies)
 * `devtools::check_win_devel()`
-  - status: 0 errors, 0 warnings, 0 notes (status: OK)
-
-## R CMD check (on .tar.gz)
-* status: OK – no notes, no warnings and no errors
+  - Status: OK

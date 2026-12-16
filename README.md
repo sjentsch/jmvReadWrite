@@ -6,10 +6,9 @@
 <!---
 <br clear="all">
 --->
-
 <!-- badges: start -->
 
-[![CRAN](http://www.r-pkg.org/badges/version/jmvReadWrite)](https://cran.r-project.org/package=jmvReadWrite)
+[![CRAN](https://www.r-pkg.org/badges/version/jmvReadWrite)](https://cran.r-project.org/package=jmvReadWrite)
 [![Project Status: Active – The project has reached a stable, usable
 state and is being actively
 developed.](https://www.repostatus.org/badges/latest/active.svg)](https://www.repostatus.org/#active)
@@ -43,6 +42,20 @@ becoming part of the `Rj` module (where you can use it by writing R
 commands, documented below), and via the `jTransform` module that
 provides a graphical user interface for most helper functions.
 
+If you find the package useful, please cite it as:
+
+<div style="background-color:rgb(245, 245, 245); padding: 20px 20px 1px; border-radius:5px;">
+
+<p>
+Bulus M, Jentschke S (2026). <em>pwrss: Statistical Power, Sample Size,
+and Detectable Effect Calculations</em>. R package version 1.3.3,
+<a href="https://doi.org/10.32614/CRAN.package.pwrss">https://doi.org/10.32614/CRAN.package.pwrss</a>.
+</p>
+
+</div>
+
+</br>
+
 ## Installation
 
 In R, you can either install a stable version of `jmvReadWrite` which is
@@ -63,7 +76,7 @@ devtools::install_github("sjentsch/jmvReadWrite")
 
 ## How to use the package?
 
-[**read\_omv**](https://sjentsch.github.io/jmvReadWrite/reference/read_omv.html)
+[**read_omv**](https://sjentsch.github.io/jmvReadWrite/reference/read_omv.html)
 
 The following code uses the ToothGrowth-data set that is part of the
 data sets included in R (the current file contains some modifications
@@ -83,8 +96,8 @@ as below), numbers are rounded and maybe one or two other cosmetic
 differences.
 
 If you want to copy the syntax generated in jamovi, you have to switch
-on the [`Syntax
-Mode`](https://jamovi.readthedocs.io/en/latest/usermanual/um_6_jamovi_and_R.html#syntax-mode).
+on the
+[`Syntax Mode`](https://jamovi.readthedocs.io/en/latest/usermanual/um_6_jamovi_and_R/#syntax-mode).
 Afterwards, the syntax is shown at the top of the analysis and can be
 copied from there.
 
@@ -92,47 +105,45 @@ copied from there.
 fleOMV <- system.file("extdata", "ToothGrowth.omv", package = "jmvReadWrite")
 data <- jmvReadWrite::read_omv(fleOMV)
 # if the "jmv"-package is installed, we can run a test analysis with the data
-if ("jmv" %in% rownames(installed.packages())) {
+if (nzchar(system.file(package = "jmv"))) {
     jmv::ANOVA(
         formula = len ~ supp + dose + supp:dose,
         data = data,
-        effectSize = c("omega"),
+        effectSize = "omega",
         modelTest = TRUE,
         homo = TRUE,
         norm = TRUE)
     }
-#> 
-#>  ANOVA
-#> 
-#>  ANOVA - len                                                                                      
-#>  ──────────────────────────────────────────────────────────────────────────────────────────────── 
-#>                     Sum of Squares    df    Mean Square    F            p             ω²          
-#>  ──────────────────────────────────────────────────────────────────────────────────────────────── 
-#>    Overall model         2740.1033     5      548.02067    41.557178    < .0000001                
-#>    supp                   205.3500     1      205.35000    15.571979     0.0002312    0.0554519   
-#>    dose                  2426.4343     2     1213.21717    91.999965    < .0000001    0.6925788   
-#>    supp:dose              108.3190     2       54.15950     4.106991     0.0218603    0.0236466   
-#>    Residuals              712.1060    54       13.18715                                           
-#>  ──────────────────────────────────────────────────────────────────────────────────────────────── 
-#> 
-#> 
-#>  ASSUMPTION CHECKS
-#> 
-#>  Homogeneity of Variances Test (Levene's) 
-#>  ──────────────────────────────────────── 
-#>    F           df1    df2    p           
-#>  ──────────────────────────────────────── 
-#>    1.940130      5     54    0.1027298   
-#>  ──────────────────────────────────────── 
-#> 
-#> 
-#>  Normality Test (Shapiro-Wilk) 
-#>  ───────────────────────────── 
-#>    Statistic    p           
-#>  ───────────────────────────── 
-#>    0.9849884    0.6694242   
-#>  ─────────────────────────────
 ```
+
+<div class="jmv-results">
+<style>
+.jmv-results {
+    font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol";
+    color: #333333;
+    font-size: 12px;
+}
+.jmv-results h1, .jmv-results h2, .jmv-results h3,
+.jmv-results h4, .jmv-results h5, .jmv-results h6 {
+    font-family: inherit; font-weight: bold; border: none; padding: 0;
+    margin-top: 16px; margin-bottom: 12px; font-size: 110%; color: inherit;
+}
+.jmv-results h1 { font-size: 160%; color: #3E6DA9; margin-top: 24px; }
+.jmv-results h2 { font-size: 130%; color: #3E6DA9; margin-top: 24px; }
+.jmv-results table { width: auto; margin: 0; }
+.jmv-results th { font-weight: normal; }
+.jmv-results img { max-width: 100%; height: auto; }
+.jmv-results a { color: #3E6DA9; }
+</style>
+<h1>ANOVA</h1>
+<table data-quarto-disable-processing="true" style="border-collapse: collapse;"><thead><tr><th colspan="7" style="padding: 4px 8px 4px 0px; position: relative; text-align: left; border-bottom: 1px solid #333333;">ANOVA - len</th></tr><tr><th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;"></th><th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">Sum of Squares</th><th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">df</th><th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">Mean Square</th><th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">F</th><th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">p</th><th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">ω²</th></tr></thead><tbody><tr><td style="padding: 8px 8px 8px 8px; position: relative; text-align: left;">Overall model</td><td style="padding: 8px 20px 8px 8px; position: relative; text-align: right;">2740.1</td><td style="padding: 8px 20px 8px 8px; position: relative; text-align: right;">5</td><td style="padding: 8px 20px 8px 8px; position: relative; text-align: right;">548.02</td><td style="padding: 8px 20px 8px 8px; position: relative; text-align: right;">41.557</td><td style="padding: 8px 20px 8px 8px; position: relative; text-align: right;">&lt; .001</td><td style="padding: 4px 8px 4px 8px; position: relative;"></td></tr><tr><td style="padding: 8px 8px 4px 8px; position: relative; text-align: left;">supp</td><td style="padding: 8px 20px 4px 8px; position: relative; text-align: right;">205.4</td><td style="padding: 8px 20px 4px 8px; position: relative; text-align: right;">1</td><td style="padding: 8px 20px 4px 8px; position: relative; text-align: right;">205.35</td><td style="padding: 8px 20px 4px 8px; position: relative; text-align: right;">15.572</td><td style="padding: 8px 20px 4px 8px; position: relative; text-align: right;">&lt; .001</td><td style="padding: 8px 20px 4px 8px; position: relative; text-align: right;">0.0555</td></tr><tr><td style="padding: 4px 8px 4px 8px; position: relative; text-align: left;">dose</td><td style="padding: 4px 20px 4px 8px; position: relative; text-align: right;">2426.4</td><td style="padding: 4px 20px 4px 8px; position: relative; text-align: right;">2</td><td style="padding: 4px 20px 4px 8px; position: relative; text-align: right;">1213.22</td><td style="padding: 4px 20px 4px 8px; position: relative; text-align: right;">92.000</td><td style="padding: 4px 20px 4px 8px; position: relative; text-align: right;">&lt; .001</td><td style="padding: 4px 20px 4px 8px; position: relative; text-align: right;">0.6926</td></tr><tr><td style="padding: 4px 8px 8px 8px; position: relative; text-align: left;">supp:dose</td><td style="padding: 4px 20px 8px 8px; position: relative; text-align: right;">108.3</td><td style="padding: 4px 20px 8px 8px; position: relative; text-align: right;">2</td><td style="padding: 4px 20px 8px 8px; position: relative; text-align: right;">54.16</td><td style="padding: 4px 20px 8px 8px; position: relative; text-align: right;">4.107</td><td style="padding: 4px 20px 8px 8px; position: relative; text-align: right;">.022</td><td style="padding: 4px 20px 8px 8px; position: relative; text-align: right;">0.0236</td></tr><tr><td style="padding: 8px 8px 8px 8px; position: relative; text-align: left; border-bottom: 2px solid #333333;">Residuals</td><td style="padding: 8px 20px 8px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">712.1</td><td style="padding: 8px 20px 8px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">54</td><td style="padding: 8px 20px 8px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">13.19</td><td style="padding: 4px 8px 4px 8px; position: relative; border-bottom: 2px solid #333333;"></td><td style="padding: 4px 8px 4px 8px; position: relative; border-bottom: 2px solid #333333;"></td><td style="padding: 4px 8px 4px 8px; position: relative; border-bottom: 2px solid #333333;"></td></tr></tbody></table>
+<p></p>
+<h2>Assumption Checks</h2>
+<table data-quarto-disable-processing="true" style="border-collapse: collapse;"><thead><tr><th colspan="4" style="padding: 4px 8px 4px 0px; position: relative; text-align: left; border-bottom: 1px solid #333333;">Homogeneity of Variances Test (Levene's)</th></tr><tr><th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">F</th><th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">df1</th><th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">df2</th><th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">p</th></tr></thead><tbody><tr><td style="padding: 4px 20px 4px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">1.940</td><td style="padding: 4px 20px 4px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">5</td><td style="padding: 4px 20px 4px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">54</td><td style="padding: 4px 20px 4px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">.103</td></tr></tbody></table>
+<p></p>
+<table data-quarto-disable-processing="true" style="border-collapse: collapse;"><thead><tr><th colspan="2" style="padding: 4px 8px 4px 0px; position: relative; text-align: left; border-bottom: 1px solid #333333;">Normality Test (Shapiro-Wilk)</th></tr><tr><th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">Statistic</th><th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">p</th></tr></thead><tbody><tr><td style="padding: 4px 20px 4px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">0.9850</td><td style="padding: 4px 20px 4px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">.669</td></tr></tbody></table>
+<p></p>
+</div>
 
 Since version 0.2.0,
 [`read_omv`](https://sjentsch.github.io/jmvReadWrite/reference/read_omv.html)
@@ -156,7 +167,7 @@ data <- jmvReadWrite::read_omv(fleOMV, getSyn = TRUE)
 if (length(attr(data, "syntax")) >= 2) {
     attr(data, "syntax")
     # if the "jmv"-package is installed, we can run the analyses in "syntax"
-    if ("jmv" %in% rownames(installed.packages())) {
+    if (nzchar(system.file(package = "jmv"))) {
         eval(parse(text = attr(data, "syntax")[[1]]))
         eval(parse(text = paste0("result = ", attr(data, "syntax")[[2]])))
         names(result)
@@ -169,7 +180,7 @@ if (length(attr(data, "syntax")) >= 2) {
 
 <br/>
 
-[**write\_omv**](https://sjentsch.github.io/jmvReadWrite/reference/write_omv.html)
+[**write_omv**](https://sjentsch.github.io/jmvReadWrite/reference/write_omv.html)
 
 The `jmvReadWrite`-package also enables you to write `.omv`-files in
 order to use them in `jamovi`. Let’s assume that you have a large
@@ -187,9 +198,6 @@ data("ToothGrowth", package = "jmvReadWrite")
 wrtDta <- jmvReadWrite::write_omv(ToothGrowth, "Trial.omv", retDbg = TRUE)
 names(wrtDta)
 #> [1] "mtaDta" "xtdDta" "dtaFrm"
-```
-
-``` r
 # -> "mtaDta" "xtdDta" "dtaFrm"
 # this debug information contains a list with the metadata ("mtaDta", e.g.,
 # column and data type), the extended data ("xtdDta", e.g., variable lables),
@@ -200,17 +208,9 @@ names(wrtDta)
 # and delete the file afterwards
 list.files(".", "Trial.omv")
 #> [1] "Trial.omv"
-```
-
-``` r
-file.info("Trial.omv")
-#>           size isdir mode               mtime               ctime
-#> Trial.omv 2610 FALSE  644 2024-05-23 12:52:07 2024-05-23 12:52:07
-#>                         atime   uid  gid  uname grname
-#> Trial.omv 2024-05-23 12:52:07 87448 4601 sje025 ansatt
-```
-
-``` r
+file.info("Trial.omv")[, c("size", "isdir", "mode")]
+#>           size isdir mode
+#> Trial.omv 2522 FALSE  644
 unlink("Trial.omv")
 ```
 
@@ -233,18 +233,12 @@ data <- jmvReadWrite::read_omv(fleOMV, sveAtt = TRUE)
 names(attributes(data))
 #> [1] "names"       "row.names"   "class"       "fltLst"      "removedRows"
 #> [6] "addedRows"   "transforms"
-```
-
-``` r
 names(attributes(data[[1]]))
 #>  [1] "name"           "id"             "columnType"     "dataType"      
 #>  [5] "measureType"    "formula"        "formulaMessage" "parentId"      
 #>  [9] "width"          "type"           "importName"     "description"   
 #> [13] "transform"      "edits"          "missingValues"  "filterNo"      
 #> [17] "active"
-```
-
-``` r
 #
 # perhaps do some modifications to the file here and write it back afterwards
 jmvReadWrite::write_omv(data, "Trial.omv")
@@ -262,46 +256,74 @@ are stored for other columns. <br /><br />
 `jmvReadWrite` contains a number of helper functions that assist you
 with data management tasks that are frequently required:
 
-  - [`arrange_cols_omv`](https://sjentsch.github.io/jmvReadWrite/reference/arrange_cols_omv.html):
-    Re-arranges the columns of your data file in a requested order.
+- [`aggregate_omv`](https://sjentsch.github.io/jmvReadWrite/reference/aggregate_omv.html):
+  Aggregates data (calculating, e.g., mean, median, etc.) from data sets
+  in long format.
 
-  - [`convert_to_omv`](https://sjentsch.github.io/jmvReadWrite/reference/convert_to_omv.html):
-    Converts data sets from other file formats into jamovi-format. This
-    function may be helpful if you have to convert a larger amount of
-    files.
+- [`arrange_cols_omv`](https://sjentsch.github.io/jmvReadWrite/reference/arrange_cols_omv.html):
+  Re-arranges the columns of your data file in a requested order.
 
-  - [`describe_omv`](https://sjentsch.github.io/jmvReadWrite/reference/describe_omv.html):
-    Adds a title and a description to a data set. This function may be
-    helpful for documenting what is contained in a data set, e.g. for
-    publishing them in a repository such as OSF, or for generated data
-    sets, e.g. those used in teaching.
+- [`combine_cols_omv`](https://sjentsch.github.io/jmvReadWrite/reference/combine_cols_omv.html):
+  Combines the data from two columns into one. The function assumes that
+  the data contained in the two columns are the same. It checks for (and
+  thereby ensures) equality and replaces missing values in one column by
+  replacing those with values from the second column (if those are not
+  missing as well).
 
-  - [`long2wide_omv`](https://sjentsch.github.io/jmvReadWrite/reference/long2wide_omv.html):
-    Convert a data set from long to wide format: Time points for
-    repeated measurements are arranged as rows in the original and
-    converted into columns.
+- [`convert_to_omv`](https://sjentsch.github.io/jmvReadWrite/reference/convert_to_omv.html):
+  Converts data sets from other file formats into jamovi-format. This
+  function may be helpful if you have to convert a larger amount of
+  files.
 
-  - [`wide2long_omv`](https://sjentsch.github.io/jmvReadWrite/reference/wide2long_omv.html):
-    Convert a data set from wide to long format: Time points for
-    repeated measurements are arranged as columns in the original and
-    converted into rows.
+- [`describe_omv`](https://sjentsch.github.io/jmvReadWrite/reference/describe_omv.html):
+  Adds a title and a description to a data set. This function may be
+  helpful for documenting what is contained in a data set, e.g. for
+  publishing them in a repository such as OSF, or for generated data
+  sets, e.g. those used in teaching.
 
-  - [`merge_cols_omv`](https://sjentsch.github.io/jmvReadWrite/reference/merge_cols_omv.html):
-    Add variables from several data sets, i.e. the variables / columns
-    in the second, etc. input data set are added as columns to the first
-    data set.
+- [`distances_omv`](https://sjentsch.github.io/jmvReadWrite/reference/distances_omv.html):
+  Calculates a wide range of distances measures (for continuous,
+  frequency or binary data). If can be determined, whether the
+  calculation of the distances should be carried out between columns /
+  variables or between rows / units of observation. The original data
+  can be standardized before the distances are calculated.
 
-  - [`merge_rows_omv`](https://sjentsch.github.io/jmvReadWrite/reference/merge_rows_omv.html):
-    Add cases from several data sets, i.e. the cases / rows in the
-    second, etc. data set are added as rows to the first data set.
+- [`label_vars_omv`](https://sjentsch.github.io/jmvReadWrite/reference/label_vars_omv.html):
+  Labels columns / variables in jamovi data files, using either a CSV
+  file, a data frame (each containing two columns, one with the variable
+  names, the other with the variable labels), or a character vector with
+  the variable labels.
 
-  - [`sort_omv`](https://sjentsch.github.io/jmvReadWrite/reference/sort_omv.html):
-    Sort a data set according to one or more variable(s).
+- [`long2wide_omv`](https://sjentsch.github.io/jmvReadWrite/reference/long2wide_omv.html):
+  Converts a data set from long to wide format: Time points for repeated
+  measurements are arranged as rows in the original and converted into
+  columns.
 
-  - [`transpose_omv`](https://sjentsch.github.io/jmvReadWrite/reference/transpose_omv.html):
-    Transpose a data set: Make rows into columns and vice versa.
+- [`wide2long_omv`](https://sjentsch.github.io/jmvReadWrite/reference/wide2long_omv.html):
+  Converts a data set from wide to long format: Time points for repeated
+  measurements are arranged as columns in the original and converted
+  into rows.
 
------
+- [`merge_cols_omv`](https://sjentsch.github.io/jmvReadWrite/reference/merge_cols_omv.html):
+  Add variables from several data sets, i.e. the variables / columns in
+  the second, etc. input data set are added as columns to the first data
+  set.
+
+- [`merge_rows_omv`](https://sjentsch.github.io/jmvReadWrite/reference/merge_rows_omv.html):
+  Add cases from several data sets, i.e. the cases / rows in the second,
+  etc. data set are added as rows to the first data set.
+
+- [`sort_omv`](https://sjentsch.github.io/jmvReadWrite/reference/sort_omv.html):
+  Sort a data set according to one or more variable(s).
+
+- [`transform_vars_omv`](https://sjentsch.github.io/jmvReadWrite/reference/transform_vars_omv.html):
+  Transform skewed variables (aiming at they better conform to a normal
+  distribution).
+
+- [`transpose_omv`](https://sjentsch.github.io/jmvReadWrite/reference/transpose_omv.html):
+  Transpose a data set: Make rows into columns and vice versa.
+
+------------------------------------------------------------------------
 
 [Changelog](https://github.com/sjentsch/jmvReadWrite/blob/main/NEWS.md)
 
@@ -321,7 +343,6 @@ money, but would like to support us in another way, you may contribute
 to translating [jamovi](https://hosted.weblate.org/engage/jamovi/), the
 [jamovi documentation](https://hosted.weblate.org/engage/jamovidocs/),
 or the textbook [”learning statistics with
-jamovi“](https://hosted.weblate.org/engage/jamovi/) into your
-language.
+jamovi“](https://hosted.weblate.org/engage/jamovi/) into your language.
 
-Thank you for your support\!
+Thank you for your support!

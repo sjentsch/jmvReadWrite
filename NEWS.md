@@ -1,8 +1,13 @@
 # jmvReadWrite 0.5.0
 
 ## Enhancements and bug fixes:
-* `compute_omv`
-* `recode_omv`
+* `compute_omv`: calculate variables using the syntax of the SPSS-command `COMPUTE` or of jamovi formulas (the
+  expression is parsed and evaluated column-wise; only known functions are executed); optional condition (`crrCnd`)
+  restricts the calculation to certain rows
+* `recode_omv`: recode variables using the syntax of the SPSS-command `RECODE` (value lists, `THRU`, `LO` / `HI`,
+  `ELSE`, `SYSMIS`, `MISSING`, `COPY`, `INTO`, several variables / variable lists); optional condition (`crrCnd`)
+* `calculate_vars_omv`: general function that executes a block of SPSS-syntax (`COMPUTE`, `RECODE`, `IF`, and `DO IF` ...
+  `ELSE IF` ... `ELSE` ... `END IF` structures, also nested); `compute_omv` and `recode_omv` are shortcuts for single commands
 
 ---
 

@@ -1,725 +1,680 @@
-compute_omv <- function(crrCmd = c(), dtaFrm = NULL) {
-    # jamovi Computed variables
-    # https://raw.githubusercontent.com/jamovi/jamovi/current-dev/client/main/vareditor/formulatoolbar.js
-    # on Linux: curl -s https://raw.githubusercontent.com/jamovi/jamovi/current-dev/client/main/vareditor/formulatoolbar.js | grep "^\s*descriptions" | cut -d\' -f2 | sed 's/ <i>//' | sed 's/<\/i> //' | sed 's/<\/i>,/,/' | sort
-    # SPSS COMPUTE command
-    # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=expressions-arithmetic-operations
-    # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=expressions-relational-operators
-    # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=expressions-logical-operators
-    # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=expressions-not-logical-operator
+# jamovi Computed variables
+# https://raw.githubusercontent.com/jamovi/jamovi/refs/heads/main/client/main/vareditor/formulatoolbar.ts
+# on Linux: curl -s https://raw.githubusercontent.com/jamovi/jamovi/refs/heads/main/client/main/vareditor/formulatoolbar.ts | grep "^\s*{ name:" | cut -d\' -f2 | sort | sed ':a;N;$!ba;s/\n/", "/g'
+# SPSS COMPUTE command
+# https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=expressions-arithmetic-operations
+# https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=expressions-relational-operators
+# https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=expressions-logical-operators
+# https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=expressions-not-logical-operator
 
-    # determine the number of rows in the data frame
-    nRow <- dim(dtaFrm)[1]
-    # get rid of the COMPUTE-command in case SPSS-syntax is submitted
-    isSPSS <- grepl("^COMPUTE", crrCmd)
-    crrCmd <- trimws(gsub("\\.$", "", gsub("^COMPUTE", "", crrCmd)))
-    # initialize calculation commands
-    cmpJMV <- gsub(",\\s+", ", ", gsub(",", ", ", paste0(trimws(strSpl(crrCmd, "=")[-1]), collapse = " = ")))
-    cmpRpR <- c()
-# figure out what I intended with this variable
-#   cmpClR <- TRUE
-    cmpDim <- 1
-    cmpVld <- TRUE
+#' Compute a variable (using jamovi- or SPSS-syntax) in .omv-files for the statistical spreadsheet 'jamovi'
+#' (<https://www.jamovi.org>)
+#'
+#' @inheritParams aggregate_omv dtaInp fleOut usePkg selSet
+#' @param crrSyn Character (vector) with one or more commands that calculate variables (see Details)
+#' @param crrCnd Condition (default: NULL) that restricts the calculation to certain cases / rows (see Details). Either
+#'               a logical vector (with one entry per row) or a character with a logical expression (e.g., `"Sales >
+#'               100"`)
+#' @param psvAnl Whether analyses that are contained in the input file shall be transferred to the output file (TRUE /
+#'               FALSE; default: FALSE)
+#' @param ...    Additional arguments passed on to methods; see Details below
+#'
+#' @return a data frame (only returned if `fleOut` is empty) that contains the calculated variable(s)
+#'
+#' @details
+#' * `crrSyn` can contain commands in the syntax of the SPSS-command `COMPUTE` (e.g., `"COMPUTE ratio = Sales /
+#'   Adverts."`) or in the syntax of the jamovi formulas (e.g., `"ratio = Sales / Adverts"`). If the command begins
+#'   with `COMPUTE`, SPSS-syntax is assumed, i.e., `=` within the expression is a comparison (and not an assignment),
+#'   the logical operators `AND`, `OR`, `NOT`, `~`, `EQ`, `NE`, `LT`, `LE`, `GT`, `GE`, `<>` are available, variable
+#'   lists can be abbreviated using `TO`, the SPSS-functions are available (e.g., `SD`, `RND`, `LG10`, `CONCAT`,
+#'   `RV.NORMAL`, or `CDF.NORMAL`) and functions for missing values (e.g., `MEAN`, `SUM`) ignore missing values
+#'   (`MEAN.3(...)` requires at least three valid values). If several commands are given, they are executed in the
+#'   order in which they are given.
+#' * If all functions that are used in a command are available in jamovi, the variable is created as a "Computed
+#'   variable" and the formula is stored (using the jamovi-syntax) in the output file. Otherwise, the values are
+#'   calculated (and stored) but the variable is a normal data variable.
+#' * Only functions from a fixed list (the jamovi- and SPSS-functions that are implemented) and the usual arithmetic,
+#'   relational and logical operators are executed; arbitrary R code is not evaluated. SPSS-functions that are not
+#'   implemented (e.g., date and time functions, or some distributions) throw an error.
+#' * `crrCnd` restricts the calculation to the rows for which the condition is `TRUE` (equivalent to `DO IF` or `IF`
+#'   in SPSS). In the other rows, the existing values of the variable are retained (or it is missing, if the variable
+#'   is new). Rows for which the condition cannot be evaluated (i.e., `NA`) are treated as if the condition was
+#'   `FALSE`. See [jmvReadWrite::calculate_vars_omv()] (that also accepts several commands of different types in one
+#'   call) for complete `DO IF`...`END IF`-structures.
+#' * The ellipsis-parameter (`...`) can be used to submit arguments / parameters to the functions that are used for
+#'   reading the data. By clicking on the respective function under "See also", you can get a more detailed overview
+#'   over which parameters each of those functions take.
+#'
+#' @seealso
+#' `compute_omv` internally uses the following functions for reading and writing data files in different formats:
+#' [jmvReadWrite::read_omv()] and [jmvReadWrite::write_omv()] for jamovi-files, [utils::read.table()] for CSV / TSV
+#' files, [load()] for reading .RData-files, [readRDS()] for .rds-files, [haven::read_sav()] or [foreign::read.spss()]
+#' for SPSS-files, [haven::read_dta()] or [foreign::read.dta()] for Stata-files, [haven::read_sas()] for
+#' SAS-data-files, and [haven::read_xpt()] or [foreign::read.xport()] for SAS-transport-files.
+#'
+#' @examples
+#' dtaFrm <- jmvReadWrite::compute_omv(dtaInp = jmvReadWrite::AlbumSales,
+#'                                     crrSyn = c("COMPUTE logAdv = LG10(Adverts + 1).",
+#'                                                "COMPUTE hiImg = Image >= 8."))
+#' head(dtaFrm[, c("Adverts", "logAdv", "Image", "hiImg")])
+#' # jamovi-syntax can be used as well (note that "==" tests for equality)
+#' dtaFrm <- jmvReadWrite::compute_omv(dtaInp = jmvReadWrite::AlbumSales,
+#'                                     crrSyn = "bigSale = IF(Sales > 100, 1, 0)")
+#' table(dtaFrm[, "bigSale"])
+#' # calculate a variable only for those rows where a condition is fulfilled
+#' dtaFrm <- jmvReadWrite::compute_omv(dtaInp = jmvReadWrite::AlbumSales,
+#'                                     crrSyn = "COMPUTE ratio = Sales / Adverts.", crrCnd = "Adverts > 0")
+#' summary(dtaFrm[, "ratio"])
+#'
+#' @export compute_omv
+compute_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, crrCnd = NULL, psvAnl = FALSE,
+                        usePkg = c("foreign", "haven"), selSet = "", ...) {
 
-    # extract target variable (cmprT) and variables in the formula (cmprT; incl. removing further arguments, e.g., numbers)
-    cmpVrT <- strSpl(crrCmd, "=")[1]
-    cmpVrF <- gsub("\\).*$", "", gsub("^[A-z\\.]+\\(", "", gsub("[A-z\\.]+\\d+\\(", "", gsub("^\\(+", "", strSpl(cmpJMV, "\\+|-\\s+|\\*|/|&|\\||!\\s|<=|>=|!=")))))
-    cmpVrF <- gsub(",\\s*group_by\\s*=\\s*\\w*", "", cmpVrF[is.na(suppressWarnings(as.numeric(cmpVrF)))])
-    cmpJMV <- gsub(paste0("\\(", cmpVrF), "([VARNAMES]", cmpJMV)
-    # check whether all variables are contained in the data
-    cmpVrF <- fixVar(strSpl(cmpVrF, "\\s*,\\s*|\\s* \\s*"), crrCmd, names(dtaFrm))
-    if (any(any(grepl("^#", cmpVrF)))) {
-        stop(sprintf("Variable \"%s\" is not contained in the data, formula can't be calculated:\n \"%s\"\n\n", cmpVrF[grepl("^#", cmpVrF)], crrCmd))
-    }
-
-    # jamovi-functions ========================================================
-    # ABS(number): Returns the absolute value of a number
-    if (grepl("ABS\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("ABS\\(", "ABS(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "ABS\\(", "abs(")
-    }
-    # ABSIQR(variable): Convenience short-hand for ABS(IQR(variable))
-    if (grepl("ABSIQR\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("ABSIQR\\(", "ABSIQR(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "ABSIQR\\(", "abs(iqr(", "[VARNAMES]", "[VARNAMES])")
-    }
-    # ABSZ(variable): Convenience short-hand for ABS(Z(variable))
-    if (grepl("ABSZ\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("ABSZ\\(", "ABSZ(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "ABSZ\\(", "abs(scale(", "[VARNAMES]", "[VARNAMES])")
-    }
-    # BETA(alpha, beta): Draws samples from a Beta distribution.
-    if (grepl("BETA\\(|RV\\.BETA\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("BETA\\(|RV\\.BETA\\(", "BETA(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "BETA\\(", paste0("rbeta(", as.character(nRow), ", "))
-    }
-    # BOXCOX(variable, lambda): Returns a Box Cox transformation of the variable.
-    if (grepl("BOXCOX\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("BOXCOX\\(", "BOXCOX(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "BOXCOX\\(", "boxcox(")
-    }
-    # CEILING(variable): Rounds each value to the integer above.
-    if (grepl("CEILING\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("CEILING\\(", "CEILING(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "CEILING\\(", "ceiling(")
-    }
-    # CONTAINS(item1, item2, item3, …, in1, in2, in3, …): Determines if any of the items appear in in1, in2, in3, ....
-    #                                                     Note that most of these arguments are optional -- it is possible
-    #                                                     to simply use CONTAINS(needle, haystack).
-    # -> SPSS: CHAR.INDEX(haystack, needle[, divisor]) / INDEX - find needle in haystack
-    # NB: currently only works for two input parameters
-    if (grepl("CONTAINS\\(|CHAR\\.INDEX\\(|INDEX\\(", cmpJMV, ignore.case = TRUE)) {
-        # if SPSS: haystack and needle are switched
-        if (isSPSS) {
-            cmpJMV <- gsub("\\(\\s*", "(", gsub("CONTAINS\\((.*)?, (.*)?\\)", "CONTAINS\\(\\2, \\1)", cmpJMV, ignore.case = TRUE))
-        }
-        cmpJMV <- gsub("CONTAINS\\(|CHAR\\.INDEX\\(|INDEX\\(", "CONTAINS(", cmpJMV, ignore.case = TRUE)
-# to check
-        cmpRpR <- c(cmpRpR, "CONTAINS\\(", "contains(")
-    }
-    # EXP(number): Returns the exponent for basis \u212F of a number.
-    if (grepl("EXP\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("EXP\\(", "EXP(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "EXP\\(", "exp(")
-    }
-    # FILTER(variable, filter_expression): Filters a variable using the filter expression.
-    if (grepl("FILTER\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("FILTER\\(", "FILTER(", cmpJMV, ignore.case = TRUE)
-# to check
-        cmpRpR <- c(cmpRpR, "FILTER\\(", "filter(")
-    }
-    # FLOOR(variable): Rounds each value to the integer below
-    if (grepl("FLOOR\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("FLOOR\\(", "FLOOR(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "FLOOR\\(", "floor(")
-    }
-    # GAMMA(shape, scale): Draws samples from a Gamma distribution.
-    if (grepl("GAMMA\\(|RV\\.GAMMA\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("GAMMA\\(|RV\\.GAMMA\\(", "GAMMA(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "GAMMA\\(", paste0("rgamma(", as.character(nRow), ", "))
-    }
-    # HLOOKUP(index, value 1, value 2, …): The value in the provided values at index.
-    if (grepl("HLOOKUP\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("HLOOKUP\\(", "HLOOKUP(", cmpJMV, ignore.case = TRUE)
-# to check
-        cmpRpR <- c(cmpRpR, "HLOOKUP\\(", "hlookup(")
-    }
-    # IF(expression, value, else): If the expression resolves true, use the value, otherwise the else.
-    if (grepl("IF\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("IF\\(", "IF(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "IF\\(", "ifelse(")
-    }
-    # IFMISS(variable, value, else): When the variable contains a missing value, use the value, otherwise the else.
-    if (grepl("IFMISS\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("IFMISS\\(", "IFMISS(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "IFMISS\\(", "ifelse(is.na(", "[VARNAMES]", "[VARNAMES])")
-    }
-    # INT(number): Converts a number to an integer.
-    if (grepl("INT\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("INT\\(", "INT(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "INT\\(", "as.integer(")
-    }
-    # IQR(variable): Returns a whether the variable is an outlier according to the IQR: If the value is
-    # within the box of a Boxplot 0 is returned, absolute values larger than 1.5 are outside the whiskers.
-    if (grepl("IQR\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("IQR\\(", "IQR(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "IQR\\(", "iqr(")
-    }
-    # LN(number): Returns the natural logarithm of a number.
-    if (grepl("LN\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("LN\\(", "LN(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "LN\\(", "ln(")
-    }
-    # LOG10(number): Returns the base-10 logarithm of a number. [SPSS: LG10]
-    if (grepl("LG10\\(|LOG10\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("LG10\\(|LOG10\\(", "LOG10(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "LOG10\\(", "log10(")
-    }
-    # MATCH(value, value 1, value 2, …): The index of value in the provided values.
-    if (grepl("MATCH\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("MATCH\\(", "MATCH(", cmpJMV, ignore.case = TRUE)
-# to check
-        cmpRpR <- c(cmpRpR, "MATCH\\(", "match(")
-    }
-    # MAX(number 1, number 2, …): Returns the largest value of a set of numbers.
-    if (grepl("MAX\\(|MAX\\.\\d+\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("MAX\\(|MAX\\.\\d+\\(", "MAX(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "MAX\\(", "max(", "[VARNAMES]", "[VARNAMES], na.rm = TRUE")
-    }
-    # MAXABSIQR(variable 1, variable 2, …): Max. absolute IQR-value (i.e., how far outside the box an individual datapoint is in terms of IQR - Q1/Q3-distance)
-    if (grepl("MAXABSIQR\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("MAXABSIQR\\(", "MAXABSIQR(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "MAXABSIQR\\(", "abs(iqr(", "[VARNAMES]", "[VARNAMES])")
-    }
-    # MAXABSZ(variable 1, variable 2, …, group_by=0): Max. absolute z-value / normalized value.
-    if (grepl("MAXABSZ\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("MAXABSZ\\(", "MAXABSZ(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "MAXABSZ\\(", "abs(scale(", "[VARNAMES]", "[VARNAMES])")
-    }
-    # MEAN(number 1, number 2, …, ignore_missing=0, min_valid=0): Returns the mean of a set of numbers.
-    if (grepl("MEAN\\(|MEAN\\.\\d+\\(", cmpJMV, ignore.case = TRUE)) {
-        if (isSPSS && grepl("MEAN\\.\\d+\\(", cmpJMV, ignore.case = TRUE)) {
-            cmpJMV <- gsub("[VARNAMES]", paste0("[VARNAMES], min_valid = ", gsub("MEAN\\.(\\d+)\\(.*?\\)", "\\1", cmpJMV, ignore.case = TRUE)), cmpJMV)
-        }
-        cmpJMV <- gsub("MEAN\\(|MEAN\\.\\d+\\(", "MEAN(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "MEAN\\(", "mean(")
-    }
-# to implement
-    # MEDIAN(variable 1, variable 2, …)
-    if (grepl("MEDIAN\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("MEDIAN\\(", "MEDIAN(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "MEDIAN\\(", "median(")
-    }
-    # MIN(number 1, number 2, …): Returns the smallest value of a set of numbers.
-    if (grepl("MIN\\(|MIN\\.\\d+\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("MIN\\(|MIN\\.\\d+\\(", "MIN(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "MIN\\(", "min(", "[VARNAMES]", "[VARNAMES], na.rm = TRUE")
-    }
-    # MOD()
-    if (grepl("MOD\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("MOD\\((\\w*),\\s*(\\w*)\\)", "\\1 % \\2", cmpJMV)
-        cmpRpR <- c(cmpRpR, "%", "%%")
-    }
-    # NORM(mean, sd): Draws samples from a normal (Gaussian) distribution. [SPSS: RV.NORMAL, NORMAL]
-    if (grepl("NORM\\(|RV.NORMAL\\(|NORMAL\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("NORMAL\\(", "NORM(0, ", gsub("NORM\\(|RV.NORMAL\\(", "NORM(", cmpJMV, ignore.case = TRUE), ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "NORM\\(", paste0("rnorm(", as.character(nRow), ", "))
-    }
-    # NOT(value): Inverts the value.
-    if (grepl("NOT\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("NOT\\(", "NOT(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "NOT\\(", "!", "[VARNAMES])", "[VARNAMES]")
-    }
-# implement negative offset in jamovi
-    # OFFSET(variable, integer): Offsets the values up or down [SPSS: LAG(variable[, n])]
-    if (grepl("OFFSET\\(|LAG\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("OFFSET\\(|LAG\\(", "OFFSET(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "OFFSET\\(", "offset(")
-    }
-    # RANK(variable): Ranks each value
-    if (grepl("RANK\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("RANK\\(", "RANK(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "RANK\\(", "rank(")
-    }
-    # ROUND(variable, digits=0): Rounds each value [SPSS: RND(numexpr[,mult,fuzzbits])]
-    if (grepl("RND\\(|ROUND\\(", cmpJMV, ignore.case = TRUE)) {
-# to-do: SPSS fuzzbits to digits
-        cmpJMV <- gsub("RND\\(|ROUND\\(", "ROUND(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "ROUND\\(", "round(")
-    }
-    # ROW(NO ARGUMENTS): Returns the row numbers.
-    if (grepl("ROW\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("ROW\\(", "ROW(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "ROW\\(\\)", paste0("seq(", as.character(nRow), ")"))
-    }
-    # SAMPLE(variable, n, otherwise=NA): Draws a sample of n from the variable. i.e. SAMPLE(var, 20), i.e. SAMPLE(1, 20), i.e. SAMPLE(\"training\", 20, \"test\")
-    if (grepl("SAMPLE\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("SAMPLE\\(", "SAMPLE(", cmpJMV, ignore.case = TRUE)
-# to check
-        cmpRpR <- c(cmpRpR, "SAMPLE\\(", paste0("jmvSmp(", dim(data)[1], ", "))
-    }
-    # SCALE -> Z
-    # SPLIT(variable, sep=",", piece): Splits text into pieces based on a separator. piece specifies the desired piece by index.
-    if (grepl("SPLIT\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("SPLIT\\(", "SPLIT(", cmpJMV, ignore.case = TRUE)
-# to check
-        cmpRpR <- c(cmpRpR, "SPLIT\\(", "split(")
-    }
-    # SQRT(number): Returns the square root of a number.
-    if (grepl("SQRT\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("SQRT\\(", "SQRT(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "SQRT\\(", "sqrt(")
-    }
-    # STDEV(number 1, number 2, …, ignore_missing=0): Returns the standard deviation of a set of numbers. [SPSS: SD(numexpr,numexpr[,..])]
-    if (grepl("STDEV\\(|SD\\(|SD\\.\\d+\\(", cmpJMV, ignore.case = TRUE)) {
-        if (isSPSS && grepl("SD\\.\\d+\\(", cmpJMV, ignore.case = TRUE)) {
-            cmpJMV <- gsub("[VARNAMES]", paste0("[VARNAMES], min_valid = ", gsub("SD\\.(\\d+)\\(.*?\\)", "\\1", cmpJMV, ignore.case = TRUE)), cmpJMV)
-        }
-        cmpJMV <- gsub("STDEV\\(|SD\\(|SD\\.\\d+\\(", "STDEV(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "STDEV\\(", "sd(")
-    }
-    # SUM(number 1, number 2, …, ignore_missing=0, min_valid=0): Returns the sum of a set of numbers.
-    if (grepl("SUM\\(|SUM\\.\\d+\\(", cmpJMV, ignore.case = TRUE)) {
-        if (isSPSS && grepl("SUM\\.\\d+\\(", cmpJMV, ignore.case = TRUE)) {
-            cmpJMV <- gsub("[VARNAMES]", paste0("[VARNAMES], min_valid = ", gsub("SUM\\.(\\d+)\\(.*?\\)", "\\1", cmpJMV, ignore.case = TRUE)), cmpJMV)
-        }
-        cmpJMV <- gsub("SUM\\(|SUM\\.\\d+\\(", "SUM(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "SUM\\(", "sum(")
-    }
-    # TEXT(number): Converts the value to text [SPSS: STRING(numexpr,format)]
-    if (grepl("TEXT\\(|STRING\\(", cmpJMV, ignore.case = TRUE)) {
-# SPSS: remove second argument
-        cmpJMV <- gsub("TEXT\\(|STRING\\(", "TEXT(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "TEXT\\(", "as.character(")
-    }
-    # UNIF(low, high): Draws samples from a uniform distribution. [SPSS: RV.UNIFORM, UNIFORM]
-    if (grepl("UNIF\\(|RV\\.UNIFORM\\(|UNIFORM\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("|UNIFORM\\(", "UNIF(0, ", gsub("UNIF\\(|RV\\.UNIFORM\\(", "UNIF(", cmpJMV, ignore.case = TRUE), ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "UNIF\\(", paste0("runif(", as.character(nRow), ", "))
-    }
-    # VALUE(text): Converts text to a number (if possible) [SPSS: NUMBER(strexpr,format)]
-    if (grepl("VALUE\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("VALUE\\(", "VALUE(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "VALUE\\(", "as.numeric(")
-    }
-    # VAR(number 1, number 2, …, ignore_missing=0): Returns the variance of a set of numbers. [SPSS: VARIANCE(numexpr,numexpr[,..])]
-    if (grepl("VAR\\(|VARIANCE\\(", cmpJMV, ignore.case = TRUE)) {
-        if (isSPSS && grepl("VARIANCE\\.\\d+\\(", cmpJMV, ignore.case = TRUE)) {
-            cmpJMV <- gsub("[VARNAMES]", paste0("[VARNAMES], min_valid = ", gsub("VARIANCE\\.(\\d+)\\(.*?\\)", "\\1", cmpJMV, ignore.case = TRUE)), cmpJMV)
-        }
-        cmpJMV <- gsub("VAR\\(|VARIANCE\\(", "VAR(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "VAR\\(", "var(")
-    }
-    # VMAX(variable, group_by=0): Returns the largest value of a variable.
-    if (grepl("VMAX\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("VMAX\\(", "VMAX(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "VMAX\\(", "max(")
-        cmpDim <- 2
-    }
-    # VMEAN(variable, group_by=0): Returns the overall mean of a variable.
-    if (grepl("VMEAN\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("VMEAN\\(", "VMEAN(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "VMEAN\\(", "mean(")
-        cmpDim <- 2
-    }
-    # VMED(variable, group_by=0): Returns the median of a variable.
-    if (grepl("VMED\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("VMED\\(", "VMED(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "VMED\\(", "median(")
-        cmpDim <- 2
-    }
-    # VMIN(variable, group_by=0): Returns the smallest value of a variable.
-    if (grepl("VMIN\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("VMIN\\(", "VMIN(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "VMIN\\(", "min(")
-        cmpDim <- 2
-    }
-    # VMODE(variable, group_by=0): Returns the most common value in a variable.
-    if (grepl("VMODE\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("VMODE\\(", "VMODE(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "VMODE\\(", "mode(")
-        cmpDim <- 2
-    }
-    # VN(variable, group_by=0): Returns the number of cases in a variable.
-    if (grepl("VN\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("VN\\(", "VN(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "VN\\(", "sum(!is.na(", "[VARNAMES]", "[VARNAMES])")
-        cmpDim <- 2
-    }
-    # VROWS(variable, group_by=0): Returns the number of rows of a variable.
-    if (grepl("VROWS\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("VROWS\\(", "VROWS(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "VROWS\\(", "length(")
-        cmpDim <- 2
-    }
-    # VSE(variable, group_by=0): Returns the standard error of the mean of a variable.
-    if (grepl("VSE\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("VSE\\(", "VSE(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "VSE\\(", "se(")
-        cmpDim <- 2
-    }
-    # VSTDEV(variable, group_by=0): Returns the standard deviation of a variable.
-    if (grepl("VSTDEV\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("VSTDEV\\(", "VSTDEV(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "VSTDEV\\(", "sd(")
-        cmpDim <- 2
-    }
-    # VSUM(variable, group_by=0): Returns the overall sum of a variable.
-    if (grepl("VSUM\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("VSUM\\(", "VSUM(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "VSUM\\(", "sum(")
-        cmpDim <- 2
-    }
-    # VVAR(variable, group_by=0): Returns the variance of a variable.
-    if (grepl("VVAR\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("VVAR\\(", "VVAR(", cmpJMV, ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "VVAR\\(", "var(")
-        cmpDim <- 2
-    }
-    # SCALE/Z(variable, group_by=0): Returns the normalized values of a set of numbers.
-    if (grepl("SCALE\\(|Z\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpJMV <- gsub("SCALE\\(", "SCALE(", gsub("Z\\(", "Z(", cmpJMV, ignore.case = TRUE), ignore.case = TRUE)
-        cmpRpR <- c(cmpRpR, "SCALE\\(|Z\\(", "scale(")
-        cmpDim <- 2
-    }
-    # SPSS-functions / -operations ============================================
-    # ANY(test,value[,value,...])
-    if (grepl("ANY\\(", cmpJMV)) {
-        stop("ANY is not implemented.")
-    }
-    # ARSIN(numexpr)
-    if (grepl("ARSIN\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpRpR <- c(cmpRpR, "ARSIN\\(", "asin(")
-        cmpVld <- FALSE
-    }
-    # ARTAN(numexpr)
-    if (grepl("ARTAN\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpRpR <- c(cmpRpR, "ARTAN\\(", "atan(")
-        cmpVld <- FALSE
-    }
-    # CFVAR(numexpr,numexpr[,...])
-    if (grepl("CFVAR\\(", cmpJMV)) {
-        stop("CFVAR is not implemented.")
-    }
-    # CHAR.LENGTH(strexpr) / LENGTH(strexpr)
-    if (grepl("CHAR\\.LENGTH\\(", cmpJMV)) {
-        stop("CHAR.LENGTH, and LENGTH are not implemented.")
-    }
-    # CHAR.LPAD(strexpr1,length[,strexpr2])
-    if (grepl("CHAR\\.LPAD(", cmpJMV)) {
-        stop("CHAR.LPAD is not implemented.")
-    }
-    # CHAR.MBLEN(strexpr,pos)
-    if (grepl("CHAR\\.MBLEN\\(", cmpJMV)) {
-        stop("CHAR.MBLEN is not implemented.")
-    }
-    # CHAR.RINDEX(haystack,needle[,divisor])
-    if (grepl("CHAR\\.RINDEX\\(", cmpJMV)) {
-        stop("CHAR.RINDEX is not implemented.")
-    }
-    # CHAR.RPAD(strexpr1,length[,strexpr2])
-    if (grepl("CHAR\\.RPAD\\(", cmpJMV)) {
-        stop("CHAR.RPAD is not implemented.")
-    }
-# implement SUBSTR
-    # CHAR.SUBSTR(strexpr,pos[,length])
-    if (grepl("CHAR\\.SUBSTR\\(", cmpJMV)) {
-        stop("CHAR.SUBSTR is not implemented.")
-    }
-# implement CONCAT
-    # CONCAT(strexpr,strexpr[,..])
-    if (grepl("CONCAT\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpRpR <- c(cmpRpR, "CONCAT\\(", "paste0(")
-        cmpVld <- FALSE
-    }
-    # COS(radians)
-    if (grepl("COS\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpRpR <- c(cmpRpR, "COS\\(", "cos(")
-        cmpVld <- FALSE
-    }
-    # LNGAMMA(numexpr)
-    if (grepl("LNGAMMA\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpRpR <- c(cmpRpR, "LNGAMMA\\(", "lgamma(")
-        cmpVld <- FALSE
-    }
-    # LOWER(strexpr)
-    if (grepl("LOWER\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpRpR <- c(cmpRpR, "LOWER\\(", "tolower(")
-        cmpVld <- FALSE
-    }
-    # LTRIM(strexpr[,char])
-    if (grepl("LTRIM\\(", cmpJMV)) {
-        cmpRpR <- c(cmpRpR, "LTRIM\\(", "trimws(", "[VARNAMES]", "[VARNAMES], which = \"left\"")
-        cmpVld <- FALSE
-    }
-    # MBLEN.BYTE(strexpr,pos)
-    if (grepl("MBLEN\\.BYTE\\(", cmpJMV)) {
-        stop("MBLEN.BYTE is not implemented.")
-    }
-    # NORMALIZE(strexp)
-    if (grepl("NORMALIZE\\(", cmpJMV)) {
-        stop("NORMALIZE is not implemented.")
-    }
-    # NTRIM(varname)
-    if (grepl("NTRIM\\(", cmpJMV)) {
-        stop("NTRIM is not implemented.")
-    }
-    # RANGE(test,lo,hi[,lo,hi,..])
-    if (grepl("RANGE\\(", cmpJMV)) {
-        stop("RANGE is not implemented.")
-    }
-    # REPLACE(a1, a2, a3[, a4])
-    if (grepl("REPLACE\\(", cmpJMV)) {
-        stop("REPLACE is not implemented.")
-    }
-    # RTRIM(strexpr[,char])
-    if (grepl("RTRIM\\(", cmpJMV)) {
-        cmpRpR <- c(cmpRpR, "RTRIM\\(", "trimws(", "[VARNAMES]", "[VARNAMES], which = \"right\"")
-        cmpVld <- FALSE
-    }
-    # SIN(radians)
-    if (grepl("SIN\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpRpR <- c(cmpRpR, "SIN\\(", "sin(")
-        cmpVld <- FALSE
-    }
-    # STRUNC(strexp, length)
-    if (grepl("STRUNC\\(", cmpJMV)) {
-        stop("STRUNC is not implemented.")
-    }
-    # TRUNC(numexpr[,mult,fuzzbits]) - truncate towards 0
-    if (grepl("TRUNC\\(", cmpJMV)) {
-        stop("TRUNC is not implemented.")
-    }
-    # UPCASE(strexpr) -> UPPER
-    if (grepl("UPCASE\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpRpR <- c(cmpRpR, "UPCASE\\(", "toupper(")
-        cmpVld <- FALSE
-    }
-    # VALUELABEL(varname)
-    if (grepl("VALUELABEL\\(", cmpJMV, ignore.case = TRUE)) {
-        cmpRpR <- c(cmpRpR, "VALUELABEL\\(", "attr(dtaFrm[[", "\\)$", "]], 'jmv-desc')")
-        cmpVld <- FALSE
-    }
-    # Distribution functions --------------------------------------------------
-    # CDF... - cumulative distribution functions
-    if (grepl("CDF\\.[BERNOULLI|BETA|BINOM|CAUCHY|CHISQ|EXP|F|GAMMA|GEOM|HYPER|LNORMAL|LOGISTIC|NORMAL|POISSON|SRANGE|T|UNIFORM|WEIBULL]", cmpJMV, ignore.case = TRUE)) cmpVld <- FALSE
-    if (grepl("CDF\\.BERNOULLI\\(", cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.BERNOULLI\\(", "pbinom(", "[VARNAMES]", "[VARNAMES], 1")
-    if (grepl("CDF\\.BETA\\(",      cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.BETA\\(",      "pbeta(")
-    if (grepl("CDF\\.BINOM\\(",     cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.BINOM\\(",     "pbinom(")
-    if (grepl("CDF\\.CAUCHY\\(",    cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.CAUCHY\\(",    "pcauchy(")
-    if (grepl("CDF\\.CHISQ\\(",     cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.CHISQ\\(",     "pchisq(")
-    if (grepl("CDF\\.EXP\\(",       cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.EXP\\(",       "pexp(")
-    if (grepl("CDF\\.F\\(",         cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.F\\(",         "pf(")
-    if (grepl("CDF\\.GAMMA\\(",     cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.GAMMA\\(",     "pgamma(")
-    if (grepl("CDF\\.GEOM\\(",      cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.GEOM\\(",      "pgeom(")
-    if (grepl("CDF\\.HYPER\\(",     cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.HYPER\\(",     "phyper(")
-    if (grepl("CDF\\.LNORMAL\\(",   cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.LNORMAL\\(",   "plnorm(")
-    if (grepl("CDF\\.LOGISTIC\\(",  cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.LOGISTIC\\(",  "plogis(")
-    if (grepl("CDF\\.NORMAL\\(",    cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.NORMAL\\(",    "pnorm(")
-    if (grepl("CDFNORM\\(",         cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDFNORM\\(",         "pnorm(", "[VARNAMES]", "[VARNAMES], 0, 1")
-    if (grepl("CDF\\.POISSON\\(",   cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.POISSON\\(",   "ppois(")
-    if (grepl("CDF\\.SRANGE\\(",    cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.SRANGE\\(",    "psignrank(")
-    if (grepl("CDF\\.T\\(",         cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.T\\(",         "pt(")
-    if (grepl("CDF\\.UNIFORM\\(",   cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.UNIFORM\\(",   "punif(")
-    if (grepl("CDF\\.WEIBULL\\(",   cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.WEIBULL\\(",   "pweibull(")
-    if (grepl("CDF\\.[BVNOR|HALFNRM|IGAUSS|LAPLACE|NEGBIN|PARETO|SMOD]", cmpJMV, ignore.case = TRUE) ||
-        grepl("NCDF\\.[BETA|CHISQ|F|T]",                                 cmpJMV, ignore.case = TRUE)) {
-        stop("CDF.BVNOR, CDF.HALFNRM, CDF.IGAUSS, CDF.LAPLACE, CDF.NEGBIN, CDF.PARETO, CDF.SMOD, NCDF.BETA, NCDF.CHISQ, NCDF.F, and NCDF.T are not implemented.")
-    }
-    # IDF... - inverse distribution functions
-    if (grepl("IDF\\.[BETA|CAUCHY|CHISQ|EXP|F|GAMMA|LNORMAL|LOGISTIC|NORMAL|SRANGE|T|UNIFORM|WEIBULL]", cmpJMV, ignore.case = TRUE)) cmpVld <- FALSE
-    if (grepl("IDF\\.BETA\\(",      cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "IDF\\.BETA\\(",      "qbeta(")
-    if (grepl("IDF\\.CAUCHY\\(",    cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "IDF\\.CAUCHY\\(",    "qcauchy(")
-    if (grepl("IDF\\.CHISQ\\(",     cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "IDF\\.CHISQ\\(",     "qchisq(")
-    if (grepl("IDF\\.EXP\\(",       cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "IDF\\.EXP\\(",       "qexp(")
-    if (grepl("IDF\\.F\\(",         cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "IDF\\.F\\(",         "qf(")
-    if (grepl("IDF\\.GAMMA\\(",     cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "IDF\\.GAMMA\\(",     "qgamma(")
-    if (grepl("IDF\\.LNORMAL\\(",   cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "IDF\\.LNORMAL\\(",   "qlnorm(")
-    if (grepl("IDF\\.LOGISTIC\\(",  cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "IDF\\.LOGISTIC\\(",  "qlogis(")
-    if (grepl("IDF\\.NORMAL\\(",    cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "IDF\\.NORMAL\\(",    "qnorm(")
-    if (grepl("PROBIT\\(",          cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PROBIT\\(",          "qnorm(", "[VARNAMES]", "[VARNAMES], 0, 1")
-    if (grepl("IDF\\.SRANGE\\(",    cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "IDF\\.SRANGE\\(",    "qsignrank(")
-    if (grepl("IDF\\.T\\(",         cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "IDF\\.T\\(",         "qt(")
-    if (grepl("IDF\\.UNIFORM\\(",   cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "IDF\\.UNIFORM\\(",   "qunif(")
-    if (grepl("IDF\\.WEIBULL\\(",   cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "IDF\\.WEIBULL\\(",   "qweibull(")
-    if (grepl("IDF\\.[HALFNRM|IGAUSS|LAPLACE|PARETO|SMOD]", cmpJMV, ignore.case = TRUE)) {
-        stop("IDF.HALFNRM, IDF.IGAUSS, IDF.LAPLACE, IDF.PARETO, and IDF.SMOD are not implemented.")
-    }
-    # PDF... - probability density functions
-    if (grepl("PDF\\.[BERNOULLI|BETA|BINOM|CAUCHY|CHISQ|EXP|F|GAMMA|GEOM|HYPER|LNORMAL|LOGISTIC|NORMAL|POISSON|T|UNIFORM|WEIBULL]", cmpJMV, ignore.case = TRUE)) cmpVld <- FALSE
-    if (grepl("PDF\\.BERNOULLI\\(", cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.BERNOULLI\\(", "dbinom(", "[VARNAMES]", "[VARNAMES], 1")
-    if (grepl("PDF\\.BETA\\(",      cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.BETA\\(",      "dbeta(")
-    if (grepl("PDF\\.BINOM\\(",     cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.BINOM\\(",     "dbinom(")
-    if (grepl("PDF\\.CAUCHY\\(",    cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.CAUCHY\\(",    "dcauchy(")
-    if (grepl("PDF\\.CHISQ\\(",     cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.CHISQ\\(",     "dchisq(")
-    if (grepl("PDF\\.EXP\\(",       cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.EXP\\(",       "dexp(")
-    if (grepl("PDF\\.F\\(",         cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.F\\(",         "df(")
-    if (grepl("PDF\\.GAMMA\\(",     cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.GAMMA\\(",     "dgamma(")
-    if (grepl("PDF\\.GEOM\\(",      cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.GEOM\\(",      "dgeom(")
-    if (grepl("PDF\\.HYPER\\(",     cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "CDF\\.HYPER\\(",     "dhyper(")
-    if (grepl("PDF\\.LNORMAL\\(",   cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.LNORMAL\\(",   "dlnorm(")
-    if (grepl("PDF\\.LOGISTIC\\(",  cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.LOGISTIC\\(",  "dlogis(")
-    if (grepl("PDF\\.NORMAL\\(",    cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.NORMAL\\(",    "dnorm(")
-    if (grepl("PDF\\.POISSON\\(",   cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.POISSON\\(",   "dpois(")
-    if (grepl("PDF\\.T\\(",         cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.T\\(",         "dt(")
-    if (grepl("PDF\\.UNIFORM\\(",   cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.UNIFORM\\(",   "dunif(")
-    if (grepl("PDF\\.WEIBULL\\(",   cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "PDF\\.WEIBULL\\(",   "dweibull(")
-    if (grepl("PDF\\.[BVNOR|HALFNRM|IGAUSS|LAPLACE|NEGBIN|PARETO]", cmpJMV, ignore.case = TRUE) ||
-        grepl("NPDF\\.[BETA|CHISQ|F|T]",                            cmpJMV, ignore.case = TRUE)) {
-        stop("PDF.BVNOR, PDF.HALFNRM, PDF.IGAUSS, PDF.LAPLACE, PDF.NEGBIN, PDF.PARETO, NPDF.BETA, NPDF.CHISQ, NPDF.F, and NPDF.T are not implemented.")
-    }
-    # RV... - random number generation functions
-    # RV.BETA, RV.GAMMA, RV.NORMAL/NORMAL, RV.UNIFORM/UNIFORM -> see jamovi-functions above
-    if (grepl("RV\\.[BERNOULLI|BINOM|CAUCHY|CHISQ|EXP|F|GEOM|HYPER|LNORMAL|LOGISTIC|POISSON|T|WEIBULL]", cmpJMV, ignore.case = TRUE)) cmpVld <- FALSE
-    if (grepl("RV\\.BERNOULLI\\(",  cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "RV\\.BERNOULLI\\(",  paste0("rbinom(",   as.character(nRow), ", 1, "))
-    if (grepl("RV\\.BINOM\\(",      cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "RV\\.BINOM\\(",      paste0("rbinom(",   as.character(nRow), ", "))
-    if (grepl("RV\\.CAUCHY\\(",     cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "RV\\.CAUCHY\\(",     paste0("rcauchy(",  as.character(nRow), ", "))
-    if (grepl("RV\\.CHISQ\\(",      cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "RV\\.CHISQ\\(",      paste0("rchisq(",   as.character(nRow), ", "))
-    if (grepl("RV\\.EXP\\(",        cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "RV\\.EXP\\(",        paste0("rexp(",     as.character(nRow), ", "))
-    if (grepl("RV\\.F\\(",          cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "RV\\.F\\(",          paste0("rf(",       as.character(nRow), ", "))
-    if (grepl("RV\\.GEOM\\(",       cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "RV\\.GEOM\\(",       paste0("rgeom(",    as.character(nRow), ", "))
-    if (grepl("RV\\.HYPER\\(",      cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "RV\\.HYPER\\(",      paste0("rhyper(",   as.character(nRow), ", "))
-    if (grepl("RV\\.LNORMAL\\(",    cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "RV\\.LNORMAL\\(",    paste0("rlnorm(",   as.character(nRow), ", "))
-    if (grepl("RV\\.LOGISTIC\\(",   cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "RV\\.LOGISTIC\\(",   paste0("rlogis(",   as.character(nRow), ", "))
-    if (grepl("RV\\.POISSON\\(",    cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "RV\\.POISSON\\(",    paste0("rpois(",    as.character(nRow), ", "))
-    if (grepl("RV\\.T\\(",          cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "RV\\.T\\(",          paste0("rt(",       as.character(nRow), ", "))
-    if (grepl("RV\\.WEIBULL\\(",    cmpJMV, ignore.case = TRUE)) cmpRpR <- c(cmpRpR, "RV\\.WEIBULL\\(",    paste0("rweibull(", as.character(nRow), ", "))
-    if (grepl("RV\\.[HALFNRM|IGAUSS|LAPLACE|NEGBIN|PARETO]", cmpJMV, ignore.case = TRUE)) {
-        stop("RV.HALFNRM, RV.IGAUSS, RV.LAPLACE, RV.NEGBIN, and RV.PARETO are not implemented.")
-    }
-    # SIG... - tail probability functions
-    if (grepl("SIG\\.[CHISQ|F]", cmpJMV)) {
-        stop("SIG.CHISQ, and SIG.F are not implemented.")
-    }
-    # Date / time functions ---------------------------------------------------
-    if (grepl("DATE\\.|TIME\\.]", cmpJMV)) {
-        stop("Date and time functions are not implemented.")
+    if (!is.character(crrSyn) || length(crrSyn) == 0 || !all(nzchar(trimws(crrSyn)))) {
+        stop("Calling compute_omv requires giving at least one command (as character) that calculates a variable (crrSyn).")
     }
 
-    # not any function used, just arithmetic, relational or boolean operators
-    # add handling for possible transformations - EQ, etc. possibly AND, OR, NOT
-    # cmpJMV <- gsub("", "", cmpJMV)
-    # cmpRpR <- c(cmpRpR, "", "")
+    # check and import input data set (either as data frame or from a file)
+    if (!is.null(list(...)[["fleInp"]])) stop("Please use the argument dtaInp instead of fleInp.")
+    dtaFrm <- inp2DF(dtaInp = dtaInp, usePkg = usePkg, selSet = selSet, ...)
 
-    # calculate values in R ===================================================
-    # add a data column (with the name of cmpVrT) and assign NA to it
-    if (!any(grepl(cmpVrT, names(dtaFrm)))) dtaFrm[[cmpVrT]] <- NA
-    # deal with min_valid: either select all row numbers (if cmpMnV is NA; default) or select row numbers
-    # where the count of non-NA values is equal or exceeds the threshold set by cmpMnV
-    if (grepl("min_valid\\s*=\\s*", cmpJMV)) {
-        selRow <- which(rowSums(!is.na(dtaFrm[, cmpVrF])) >= as.integer(sub(".*?min_valid\\s=\\s(\\d+).*?[,|)].*", "\\1", cmpJMV, perl = TRUE)))
+    # check the syntax (COMPUTE-commands or jamovi-syntax, known functions and variables) before anything is calculated
+    prsSyn(crrSyn, names(dtaFrm), vldKnd = c("COMPUTE", "jamovi"))
+
+    # run the calculations (one or several commands), the condition is evaluated once (before the first command is executed)
+    selRow <- cndSel(dtaFrm, crrCnd)
+    for (crrCmp in crrSyn) dtaFrm <- cmpOne(dtaFrm, crrCmp, selRow)
+
+    # rtnDta in globals.R (unified function to either write the data frame or return it)
+    rtnDta(dtaFrm = dtaFrm, fleOut = fleOut, psvAnl = psvAnl, dtaInp = dtaInp, ...)
+}
+
+# =================================================================================================
+# the main workhorse function: cmpOne (compute commands one-by-one)
+cmpOne <- function(dtaFrm = NULL, crrCmp = "", selRow = NULL) {
+    nRow <- nrow(dtaFrm)
+    allVar <- names(dtaFrm)
+    if (is.null(selRow)) selRow <- rep(TRUE, nRow)
+
+    # split the command into the target variable and the expression
+    cmpCmd <- cmpSpl(crrCmp)
+    isSPS  <- cmpCmd$isSPS
+    tgtNme <- cmpCmd$tgt
+    expStr <- cmpCmd$exp
+
+    # parse the expression, check it, and evaluate it
+    fcnEnv <- cmpFcn(nRow)
+    prsExp <- cmpPrs(expStr, isSPS, allVar, fcnEnv, crrCmp)
+    crrVal <- cmpEvl(prsExp$exp, dtaFrm, fcnEnv, crrCmp)
+    if (is.logical(crrVal)) crrVal <- as.numeric(crrVal)
+    if (!length(crrVal) %in% c(1L, nRow)) {
+        stop(sprintf("The result of the expression has an incorrect length (%d; the data have %d rows):\n \"%s\"\n\n",
+                     length(crrVal), nRow, crrCmp))
+    }
+    crrVal <- rep_len(crrVal, nRow)
+
+    # SPSS variable names are not case-sensitive: use the spelling of an already existing variable
+    if (any(tolower(allVar) == tolower(tgtNme))) tgtNme <- allVar[tolower(allVar) == tolower(tgtNme)][1]
+
+    if (all(selRow)) {
+        # if the command contains only functions that are available in jamovi, assign the required attributes
+        # to mark the variable as "Computed variable"
+        if (prsExp$jmv) {
+            attr(crrVal, "columnType")     <- "Computed"
+            attr(crrVal, "formula")        <- paste(deparse(prsExp$exp, width.cutoff = 500L), collapse = " ")
+            attr(crrVal, "formulaMessage") <- ""
+        }
+        dtaFrm[[tgtNme]] <- crrVal
     } else {
-        selRow <- seq(nRow)
-    }
-    # if a ignore_missing-flag exists and if it is not (i.e., larger than) then
-    # add na.rm to the R-commands used to calculate the variable(s)
-    if (grepl("ignore_missing\\s*=\\s*", cmpJMV) && !grepl("ignore_missing\\s*=\\s*0", cmpJMV)) {
-        cmpRpR <- c("[VARNAMES]", "[VARNAMES], na.rm = TRUE", cmpRpR)
-    }
-
-    # deal with group_by: if no variable is set as grouping variable, all placeholder ([ALL]) is
-    # assigned to unqGrp, and in the loop below, all row numbers (selRow) are selected; if a group
-    # variable is set, the unique levels / values of the variable are determined and assigned to
-    # unqGrp and afterwards, the for-loop underneath sequentially selects those unique groups
-    if (grepl("group_by\\s*=\\s*", cmpJMV)) {
-        cmpGrp <- sub(".*?group_by\\s=\\s(\\w+).*?[,|)].*", "\\1", cmpJMV, perl = TRUE)
-        unqGrp <- unique(dtaFrm[selRow, cmpGrp])
-    } else {
-        cmpGrp <- c()
-        unqGrp <- ""
-    }
-    for (crrGrp in unqGrp) {
-        selGrp <- ifelse(is.null(cmpGrp), rep(TRUE, length(selRow)), dtaFrm[selRow, cmpGrp] == crrGrp)
-        if (grepl("MAXABSIQR\\(|MAXABSZ\\(", cmpJMV)) {
-            dtaFrm[selRow[selGrp], cmpVrT] <- max(unname(apply(dtaFrm[selRow[selGrp], cmpVrF], cmpDim, eval(parse(text = cmdClR(cmpJMV, cmpRpR))))))
-        } else {
-          # unname(apply(dtaFrm[, cmpVrF], 1, eval(parse(text = "function(X) abs(-mean(X))"))))
-            dtaFrm[selRow[selGrp], cmpVrT] <-     unname(apply(dtaFrm[selRow[selGrp], cmpVrF], cmpDim, eval(parse(text = cmdClR(cmpJMV, cmpRpR)))))
-        }
-    }
-    # if the command contains only commands that are available in jamovi, assign the required attributes to mark the variable as "Computed variable"
-    if (cmpVld) {
-        attr(dtaFrm[[cmpVrT]], "columnType")     <- "Computed"
-        attr(dtaFrm[[cmpVrT]], "formula")        <- cmpJMV
-        attr(dtaFrm[[cmpVrT]], "formulaMessage") <- ""
+        # conditional calculation: rows that are not selected keep their values (or are missing in new variables);
+        # since a formula can't contain the condition, the variable is a normal data column
+        oldVal <- if (tgtNme %in% allVar) cnvInp(dtaFrm[[tgtNme]]) else rep(NA, nRow)
+        oldVal[selRow] <- crrVal[selRow]
+        dtaFrm[[tgtNme]] <- oldVal
     }
 
     dtaFrm
 }
 
-fixVar <- function(vecVar = c(), crrSPS = c(), allVar = "") {
-# the function checks, and - if necessary - automatically fixes a vector of variables
-
-    selVar <- which(!grepl("^BY$|^WITH$|^TO$|^ALL$", vecVar))
-    for (j in seq_along(selVar)) {
-        # (1) concatenate variables that were separated by a line feed
-        if (!any(grepl(paste0("^", vecVar[selVar[j]], "$"), allVar, ignore.case = TRUE))) {
-            if (j < length(selVar) && any(grepl(paste0("^", vecVar[selVar[j + 0]], vecVar[selVar[j + 1]], "$"), allVar, ignore.case = TRUE))) {
-                vecVar[selVar[j + 1]] <- paste0(vecVar[selVar[j + 0]], vecVar[selVar[j + 1]])
-                vecVar[selVar[j + 0]] <- ""
-                # skip to the next variable
-                next
-            }
-            if (j > 1              && any(grepl(paste0("^", vecVar[selVar[j - 1]], vecVar[selVar[j + 0]], "$"), allVar, ignore.case = TRUE))) {
-                vecVar[selVar[j + 0]] <- paste0(vecVar[selVar[j - 1]], vecVar[selVar[j + 0]])
-                vecVar[selVar[j - 1]] <- ""
-            }
-        }
-        # (2) replace the variable name with the variable name from the column header if it is not a perfect match
-        # (i.e., if lower- / uppercase don't match up)
-        if  (any(grepl(paste0("^", vecVar[selVar[j]], "$"), allVar, ignore.case = TRUE)) &&
-            !any(grepl(paste0("^", vecVar[selVar[j]], "$"), allVar, ignore.case = FALSE))) {
-            vecVar[selVar[j]] <- allVar[grepl(paste0("^", vecVar[selVar[j]], "$"), allVar, ignore.case = TRUE)]
-        }
-        # (3) if the variable is still not found, precede it with a "#" so that it can be excluded from the analysis
-        if (!any(grepl(paste0("^", vecVar[selVar[j]], "$"), allVar))) {
-            if (grepl("^ZRE_\\d+$|^MAH_\\d+$", vecVar[selVar[j]])) {
-                warning(sprintf("Variable \"%s\" was generated as an output of an earlier analysis and is not contained in the data.\nSPSS-command: %s\n\n",
-                                vecVar[selVar[j]], paste(crrSPS, collapse = " /")))
-            } else {
-                warning(sprintf("Variable \"%s\" not contained in the dataset.\nSPSS-command: %s\n\n",
-                                vecVar[selVar[j]], paste(crrSPS, collapse = " /")))
-            }
-            vecVar[selVar[j]] <- paste0("#", vecVar[selVar[j]])
-        }
+# split a command into the type of syntax, the target variable, and the expression: SPSS-syntax if the command
+# starts with COMPUTE (the command and a closing period are removed), otherwise jamovi-syntax; the target is
+# separated from the expression by the first "="
+cmpSpl <- function(crrCmp = "") {
+    cmpStr <- trimws(crrCmp)
+    isSPS  <- grepl("^COMPUTE\\b", cmpStr, ignore.case = TRUE)
+    if (isSPS) cmpStr <- trimws(sub("\\.$", "", trimws(sub("^COMPUTE", "", cmpStr, ignore.case = TRUE))))
+    eqlPos <- regexpr("=", cmpStr, fixed = TRUE)[1]
+    tgtNme <- if (eqlPos < 2) "" else trimws(substr(cmpStr, 1, eqlPos - 1))
+    expStr <- if (eqlPos < 2) "" else trimws(substr(cmpStr, eqlPos + 1, nchar(cmpStr)))
+    if (!nzchar(tgtNme) || !nzchar(expStr)) {
+        stop(sprintf("The command is not of the form \"target = expression\":\n \"%s\"\n\n", crrCmp))
     }
-    # remove empty entries that may have occured as consequence of (1)
-    vecVar <- vecVar[vecVar != ""]
 
-    # handle the keywords ALL and TO, and return vecVar
-    if (any(grepl("^ALL$", vecVar))) {
-        allVar
-    } else if (any(grepl("^TO$", vecVar))) {
-        for (j in grep("^TO$", vecVar)) {
-            if (j < 2 || j > length(vecVar) - 1) stop(sprintf("The keyword \"TO\" is supposed to appear between variable names and not at the begin or the and of a variable list:\n%s\n\n", crrSPS))
-            vecVar <- c(vecVar[1:(j - 1)], allVar[seq(grep(vecVar[j - 1], allVar) + 1, grep(vecVar[j + 1], allVar) - 1, 1)], vecVar[(j + 1):length(vecVar)])
+    list(isSPS = isSPS, tgt = tgtNme, exp = expStr)
+}
+
+# =================================================================================================
+# translating the expression: parsing, translating SPSS-operators, resolving variable and function
+# names, checking whether the expression can be stored as jamovi-formula
+
+# operators that are permitted in expressions (everything else has to be a known function)
+opsVld <- c("+", "-", "*", "/", "^", "(", "!", "&", "|", "==", "!=", "<", ">", "<=", ">=", "%%", "%/%")
+
+# SPSS (and some jamovi-) function names that are translated to the name of a jamovi-function or to the name of a
+# function implemented here; to: the new name, pre: arguments added in front, keep: max. number of arguments to keep
+fcnAls <- list(LG10  = list(to = "LOG10"), SD = list(to = "STDEV"), VARIANCE = list(to = "VAR"), SCALE = list(to = "Z"),
+               LAG = list(to = "OFFSET"), NTRIM = list(to = "RTRIM"), STRING = list(to = "TEXT", keep = 1),
+               NUMBER = list(to = "VALUE", keep = 1), INDEX = list(to = "CHAR.INDEX"), RINDEX = list(to = "CHAR.RINDEX"),
+               LENGTH = list(to = "CHAR.LENGTH"), LPAD  = list(to = "CHAR.LPAD"), RPAD = list(to = "CHAR.RPAD"),
+               SUBSTR = list(to = "CHAR.SUBSTR"), RV.BETA = list(to = "BETA"), RV.GAMMA = list(to = "GAMMA"),
+               RV.NORMAL = list(to = "NORM"), RV.UNIFORM = list(to = "UNIF"), NORMAL = list(to = "NORM", pre = list(0)),
+               UNIFORM = list(to = "UNIF", pre = list(0)))
+
+# functions that, in SPSS, ignore missing values (and get the argument ignore_missing = 1 added if SPSS-syntax is used)
+fcnIgM <- c("MEAN", "SUM", "STDEV", "VAR", "MIN", "MAX", "MEDIAN", "CFVAR")
+
+# the jamovi-functions (names), and the named arguments that jamovi permits for them
+jmvFcn <- function() {
+    fcnNme <- c("ABS", "ABSIQR", "ABSZ", "BETA", "BOXCOX", "CEILING", "CONTAINS", "COUNT", "DATE", "DATEVALUE", "EXP",
+                "FILTER", "FLOOR", "GAMMA", "HLOOKUP", "IF", "IFMISS", "INT", "IQR", "LN", "LOG10", "MATCH", "MAX",
+                "MAXABSIQR", "MAXABSZ", "MEAN", "MIN", "NORM", "NOT", "OFFSET", "RANK", "ROUND", "ROW", "SAMPLE",
+                "SCALE", "SPLIT", "SQRT", "STDEV", "SUM", "TEXT", "UNIF", "VALUE", "VAR", "VMAD", "VMADR", "VMAX",
+                "VMEAN", "VMED", "VMIN", "VMODE", "VN", "VROWS", "VSE", "VSTDEV", "VSUM", "VVAR", "Z")
+
+    fcnLst <- rep(list(character(0)), length(fcnNme))
+    names(fcnLst) <- fcnNme
+    fcnLst[c("MEAN", "SUM")]                                                          <- list(c("ignore_missing", "min_valid"))
+    fcnLst[c("STDEV", "VAR")]                                                         <- list("ignore_missing")
+    fcnLst[c("ABSZ", "MAXABSZ", "Z", "VMAX", "VMEAN", "VMED", "VMIN", "VMODE", "VN", "VROWS", "VSE", "VSTDEV", "VSUM", "VVAR")] <- list("group_by")
+    fcnLst[["SAMPLE"]] <- "otherwise"
+    fcnLst[["SPLIT"]]  <- c("sep", "piece")
+
+    fcnLst
+}
+
+# split a string into parts within and outside quotes, apply a function to the parts outside quotes, and re-assemble
+qtdMap <- function(inpStr = "", fcnMap = identity) {
+    ptnQtd <- "\"[^\"]*\"|'[^']*'"
+    qtdStr <- regmatches(inpStr, gregexpr(ptnQtd, inpStr))[[1]]
+    othStr <- regmatches(inpStr, gregexpr(ptnQtd, inpStr), invert = TRUE)[[1]]
+    outStr <- ""
+    for (i in seq_along(othStr)) {
+        outStr <- paste0(outStr, fcnMap(othStr[i]), if (i <= length(qtdStr)) qtdStr[i] else "")
+    }
+
+    outStr
+}
+
+# expand variable lists (a TO c) into a comma-separated list of variable names
+expTO <- function(crrStr = "", allVar = c()) {
+    ptnVar <- "[A-Za-z_@][A-Za-z0-9_.@]*"
+    mtcTO  <- gregexpr(paste0(ptnVar, "\\s+TO\\s+", ptnVar), crrStr, ignore.case = TRUE, perl = TRUE)
+    if (mtcTO[[1]][1] == -1) return(crrStr)
+    expLst <- vapply(regmatches(crrStr, mtcTO)[[1]], function(x) {
+        vrsTO <- trimws(strsplit(gsub("\\s+[Tt][Oo]\\s+", "\001", x), "\001", fixed = TRUE)[[1]])
+        vrsPs <- match(tolower(vrsTO), tolower(allVar))
+        if (anyNA(vrsPs) || vrsPs[1] > vrsPs[2]) {
+            stop(sprintf("The variable list \"%s\" is invalid (a variable is not contained in the data, or they are in the wrong order).", x))
         }
-        vecVar
+        paste(allVar[seq(vrsPs[1], vrsPs[2])], collapse = ", ")
+    }, character(1), USE.NAMES = FALSE)
+    regmatches(crrStr, mtcTO) <- list(expLst)
+
+    crrStr
+}
+
+# translate the SPSS-operators into R-operators (only applied to the parts of the expression outside of quotes)
+cmpPcs <- function(crrStr = "", isSPS = FALSE, allVar = c()) {
+    if (!isSPS) return(crrStr)
+    crrStr <- gsub("\\$SYSMIS",  "NA",    crrStr, ignore.case = TRUE)
+    crrStr <- gsub("\\$CASENUM", "ROW()", crrStr, ignore.case = TRUE)
+    crrStr <- expTO(crrStr, allVar)
+    crrStr <- gsub("<>", "!=", gsub("~=", "!=", crrStr, fixed = TRUE), fixed = TRUE)
+    crrStr <- gsub("~",  "!",  crrStr, fixed = TRUE)
+    for (opr in list(c("AND", "&"), c("OR", "|"), c("NOT", "!"), c("EQ", "=="), c("NE", "!="),
+                     c("LT", "<"), c("LE", "<="), c("GT", ">"), c("GE", ">="))) {
+        crrStr <- gsub(paste0("\\b", opr[1], "\\b"), opr[2], crrStr, ignore.case = TRUE, perl = TRUE)
+    }
+    # a single "=" is a comparison in SPSS, but the named arguments of functions are left alone
+    crrStr <- gsub("\\b(ignore_missing|min_valid|group_by|sep|piece|otherwise)\\s*=(?!=)", "\\1 \001", crrStr, perl = TRUE)
+    crrStr <- gsub("(?<![<>!=])=(?!=)", "==", crrStr, perl = TRUE)
+    crrStr <- gsub("\001", "=", crrStr, fixed = TRUE)
+
+    crrStr
+}
+
+# parse the expression and translate it into an expression that only contains known functions / variables
+# (the result is a list with the expression and a flag whether it can be stored as jamovi-formula)
+cmpPrs <- function(crrStr = "", isSPS = FALSE, allVar = c(), fcnEnv = NULL, crrCmp = "") {
+    prsStr <- qtdMap(crrStr, function(x) cmpPcs(x, isSPS, allVar))
+    prsExp <- tryCatch(parse(text = prsStr, keep.source = FALSE),
+                       error = function(e) {
+                           stop(sprintf("The expression could not be parsed:\n \"%s\"\n%s\n\n", crrCmp, conditionMessage(e)),
+                                call. = FALSE)
+                       })
+    if (length(prsExp) != 1) stop(sprintf("The expression must consist of exactly one term:\n \"%s\"\n\n", crrCmp))
+    fcnInf <- new.env()
+    fcnInf$jmv <- TRUE
+    nrmExp <- cmpNrm(prsExp[[1]], isSPS, allVar, fcnEnv, fcnInf, crrCmp)
+
+    list(exp = nrmExp, jmv = fcnInf$jmv)
+}
+
+cmpNrm <- function(crrExp = NULL, isSPS = FALSE, allVar = c(), fcnEnv = NULL, fcnInf = NULL, crrCmp = "") {
+    if (is.call(crrExp)) {
+        if (!is.symbol(crrExp[[1]])) stop(sprintf("Only named functions can be called in expressions:\n \"%s\"\n\n", crrCmp))
+        fcnNme <- as.character(crrExp[[1]])
+        crrArg <- lapply(as.list(crrExp)[-1], cmpNrm, isSPS = isSPS, allVar = allVar, fcnEnv = fcnEnv, fcnInf = fcnInf, crrCmp = crrCmp)
+        # operators are kept (but their arguments have been checked)
+        if (fcnNme %in% opsVld) return(as.call(c(list(crrExp[[1]]), crrArg)))
+
+        # functions: translate names (e.g., MEAN.3 -> MEAN, LG10 -> LOG10), arguments, and check that the function exists
+        fcnUpp <- toupper(fcnNme)
+        mnVld  <- NULL
+        if (grepl("^(MEAN|SUM|SD|VARIANCE|VAR|MIN|MAX|MEDIAN|CFVAR)\\.[0-9]+$", fcnUpp)) {
+            mnVld  <- as.integer(sub("^.*\\.", "", fcnUpp))
+            fcnUpp <- sub("\\.[0-9]+$", "", fcnUpp)
+        }
+        # SPSS: VALUE(variable) returns the value of the variable (ignoring user-defined missing values)
+        if (isSPS && fcnUpp == "VALUE") return(crrArg[[1]])
+        if (!is.null(fcnAls[[fcnUpp]])) {
+            fcnDfn <- fcnAls[[fcnUpp]]
+            fcnUpp <- fcnDfn$to
+            if (!is.null(fcnDfn$keep) && length(crrArg) > fcnDfn$keep) crrArg <- crrArg[seq_len(fcnDfn$keep)]
+            if (!is.null(fcnDfn$pre)) crrArg <- c(fcnDfn$pre, crrArg)
+        }
+        if (!is.null(mnVld)) crrArg <- c(crrArg, list(min_valid = mnVld))
+        if (isSPS && fcnUpp %in% fcnIgM && !("ignore_missing" %in% names(crrArg))) crrArg <- c(crrArg, list(ignore_missing = 1))
+        if (!exists(fcnUpp, envir = fcnEnv, inherits = FALSE)) {
+            stop(sprintf("The function \"%s\" is unknown or not implemented:\n \"%s\"\n\n", fcnNme, crrCmp))
+        }
+        # the expression can only be stored as jamovi-formula if the function and the named arguments exist in jamovi
+        jmvLst <- jmvFcn()
+        argNme <- names(crrArg)[nzchar(names(crrArg))]
+        if (!(fcnUpp %in% names(jmvLst)) || !all(argNme %in% jmvLst[[fcnUpp]])) fcnInf$jmv <- FALSE
+
+        as.call(c(list(as.symbol(fcnUpp)), crrArg))
+    } else if (is.symbol(crrExp)) {
+        # variables: allow for different upper- / lowercase spelling
+        varNme <- as.character(crrExp)
+        if (varNme %in% allVar) {
+            crrExp
+        } else if (any(tolower(allVar) == tolower(varNme))) {
+            as.symbol(allVar[tolower(allVar) == tolower(varNme)][1])
+        } else {
+            stop(sprintf("Variable \"%s\" is not contained in the data, formula can't be calculated:\n \"%s\"\n\n", varNme, crrCmp))
+        }
     } else {
-        vecVar
+        crrExp
     }
 }
 
-strSpl <- function(inpStr = "", dlmSpl = "") trimws(unlist(strsplit(trimws(inpStr), dlmSpl)))
+# convert a data column for calculations: factors become numeric (if all levels are numbers) or character,
+# and all attributes (e.g., jamovi-attributes) are removed
+cnvInp <- function(crrCol = NULL) {
+    if (is.factor(crrCol)) {
+        crrLvl <- levels(crrCol)
+        if (length(crrLvl) > 0 && !anyNA(suppressWarnings(as.numeric(crrLvl)))) {
+            crrCol <- as.numeric(crrLvl)[as.integer(crrCol)]
+        } else {
+            crrCol <- as.character(crrCol)
+        }
+    }
+    attributes(crrCol) <- NULL
 
-cmdClR <- function(strCmd = "", rplCmd = c()) {
-    if (length(rplCmd) %% 2 != 0) stop(sprintf("Vector with replacement strings must be multiples of 2 (original, replacement): \"%s\"\n\n", paste0(rplCmd, collapse = ", ")))
-    for (j in seq_along(rplCmd)) {
-        if (j %% 2 == 0) next
-        strCmd <- gsub(paste0("^", rplCmd[j + 0]), rplCmd[j + 1], strCmd, ignore.case = TRUE)
+    crrCol
+}
+
+# evaluate the (checked) expression; the variables of the data frame are visible, and the functions are looked up
+# in the environment containing the implemented functions (fcnEnv)
+cmpEvl <- function(crrExp = NULL, dtaFrm = NULL, fcnEnv = NULL, crrCmp = "") {
+    datEnv <- list2env(lapply(dtaFrm, cnvInp), parent = fcnEnv)
+    crrRes <- tryCatch(eval(crrExp, datEnv),
+                       error = function(e) {
+                           stop(sprintf("The expression could not be evaluated:\n \"%s\"\n%s\n\n", crrCmp, conditionMessage(e)),
+                                call. = FALSE)
+                       })
+    if (is.factor(crrRes)) crrRes <- as.character(crrRes)
+    attributes(crrRes) <- NULL
+
+    crrRes
+}
+
+# =================================================================================================
+# the functions that can be used in expressions: an environment is generated (with the number of
+# rows of the data as parameter, since it is needed for generating random numbers and row numbers)
+cmpFcn <- function(nRow = 1L) {
+    fcnEnv <- new.env(parent = baseenv())
+
+    # ---------------------------------------------------------------------------------------------
+    # helper functions
+    # row-wise statistics: FUN is applied to the values of the variables (vlsLst) in each row; if ignMis is TRUE
+    # (or minVld > 0) missing values are removed before, and the result is missing if there are less than
+    # minVld (or: 1) valid values
+    rowFcn <- function(FUN, vlsLst, ignMis = 0, minVld = 0) {
+        vlsMtx <- do.call(cbind, vlsLst)
+        ignMis <- isTRUE(as.logical(ignMis)) || minVld > 0
+        vldCnt <- rowSums(!is.na(vlsMtx))
+        crrRes <- vapply(seq_len(nrow(vlsMtx)), function(i) {
+            x <- vlsMtx[i, ]
+            if (ignMis) x <- x[!is.na(x)]
+            suppressWarnings(as.numeric(FUN(x)))
+        }, numeric(1))
+        crrRes[vldCnt < max(minVld, ifelse(ignMis, 1, 0))] <- NA
+
+        crrRes
     }
-    # add self-created functions ----------------------------------------------
-    if (grepl("boxcox\\(", strCmd)) {
-        strCmd <- paste0("boxcox <- function(X, lambda = 0) ifelse(lambda == 0, log(X), (X ** lambda - 1) / lambda); ", strCmd)
+    # column-wise statistics (with optional grouping variable): the function is applied to the valid values
+    vFn <- function(FUN) {
+        function(v) {
+            v <- v[!is.na(v)]
+            if (length(v) == 0) NaN else FUN(v)
+        }
     }
-    # NB: contains currently only works for two input parameters
-    if (grepl("contains\\(", strCmd)) {
-        strCmd <- paste0("contains <- function(...) { inpLst <- list(...); if (length(inpLst) == 2) as.integer(apply(as.data.frame(inpLst), ",
-                                                     "1, function(x) any(duplicated(x)))) else NA }; ", strCmd)
+    noGrp <- function(g) is.null(g) || (length(g) == 1 && !is.na(g) && g == 0)
+    grpFcn <- function(x, grp, FUN) {
+        if (noGrp(grp)) return(rep(FUN(x), length(x)))
+        grp <- as.character(grp)
+        crrRes <- x
+        crrRes[] <- NA
+        for (crrGrp in unique(grp[!is.na(grp)])) {
+            selGrp <- which(grp == crrGrp)
+            crrRes[selGrp] <- FUN(x[selGrp])
+        }
+
+        crrRes
     }
-    if (grepl("filter\\(", strCmd)) {
-        strCmd <- paste0("filter <- function(X, fltExp = \"\") ifelse(eval(parse(text = fltExp)), X, ifelse(is.numeric(NA), \"\")); ", strCmd)
+    mdeVal <- function(v) {
+        unqVal <- unique(v)
+        unqVal[which.max(tabulate(match(v, unqVal)))]
     }
-    if (grepl("hlookup\\(", strCmd)) {
-        strCmd <- paste0("hlookup <- function(...) { inpLst <- list(...); as.factor(diag(as.matrix(as.data.frame(inpLst[-1])[, as.integer(inpLst[[1]])]))) }; ", strCmd)
+    zFcn <- function(x, group_by = 0) {
+        (x - grpFcn(x, group_by, vFn(mean))) / grpFcn(x, group_by, vFn(stats::sd))
     }
-    if (grepl("iqr\\(", strCmd)) {
-        strCmd <- paste0("iqr <- function(X) { Q <- quantile(X, c(0.25, 0.75)); ",
-                                              "Y <- rep(0, length(X)); ",
-                                              "Y[X <= Q[1]] <- (X[X <= Q[1]] - Q[1]) / diff(Q); ",
-                                              "Y[X >= Q[2]] <- (X[X >= Q[2]] - Q[2]) / diff(Q); ",
-                                              "Y }; ", strCmd)
+    iqrFcn <- function(x) {
+        qntVal <- stats::quantile(x, c(0.25, 0.75), na.rm = TRUE, names = FALSE)
+        crrRes <- rep(0, length(x))
+        selLow <- !is.na(x) & x <= qntVal[1]
+        selHgh <- !is.na(x) & x >= qntVal[2]
+        crrRes[selLow] <- (x[selLow] - qntVal[1]) / diff(qntVal)
+        crrRes[selHgh] <- (x[selHgh] - qntVal[2]) / diff(qntVal)
+        crrRes[is.na(x)] <- NA
+
+        crrRes
     }
-    if (grepl("jmvSmp\\(", strCmd)) {
-        strCmd <- paste0("jmvSmp <- function(m, x, n, y) { isNum <- all(is.numeric(c(x, y))); s <- factor(sample(c(rep(x, n), rep(y, m - n))), ordered = isNum); ",
-                                                          "if (isNum) attr(s, \"values\") <- sort(c(x, y)); s }; ", strCmd)
+    # remove a character from the left / right of a string
+    trmFcn <- function(x, chr = " ", lft = TRUE) {
+        vapply(as.character(x), function(s) {
+            if (is.na(s)) return(NA_character_)
+            if (lft) {
+                while (nzchar(s) && substr(s, 1, 1) == chr) s <- substring(s, 2)
+            } else {
+                while (nzchar(s) && substring(s, nchar(s)) == chr) s <- substr(s, 1, nchar(s) - 1)
+            }
+            s
+        }, character(1), USE.NAMES = FALSE)
     }
-    if (grepl("ln\\(", strCmd)) {
-        strCmd <- paste0("ln <- function(x) { x[x == 0] <- NaN; log(x) }; ", strCmd)
+    # position of the first / last occurrence of ndl in hay (0 if it doesn't occur)
+    posFcn <- function(hay, ndl, lst = FALSE) {
+        hay <- rep_len(as.character(hay), nRow)
+        ndl <- rep_len(as.character(ndl), nRow)
+        vapply(seq_len(nRow), function(i) {
+            if (is.na(hay[i]) || is.na(ndl[i])) return(NA_integer_)
+            if (!nzchar(ndl[i])) return(0L)
+            strPos <- seq_len(max(nchar(hay[i]) - nchar(ndl[i]) + 1, 0))
+            hitPos <- strPos[substring(hay[i], strPos, strPos + nchar(ndl[i]) - 1) == ndl[i]]
+            if (length(hitPos) == 0) 0L else as.integer(ifelse(lst, max(hitPos), min(hitPos)))
+        }, integer(1))
     }
-    if (grepl("match\\(", strCmd)) {
-        strCmd <- paste0("match <- function(...) { inpLst <- list(...); as.ordered(apply(matrix(unlist(inpLst[-1]), ncol = length(inpLst) - 1), 1, ",
-                                                                          "function(x) grep(inpLst[[1]], x)[1])) }; ", strCmd)
+    # generates a function that draws nRow random numbers
+    mkRnd <- function(FUN) function(...) FUN(nRow, ...)
+
+    # ---------------------------------------------------------------------------------------------
+    # convert jamovi- / SPSS-functions into R-functions
+    fcnLst <- list(
+        # arithmetic and mathematical functions
+        ABS      = function(x) abs(x),
+        CEILING  = function(x) ceiling(x),
+        FLOOR    = function(x) floor(x),
+        EXP      = function(x) exp(x),
+        INT      = function(x) trunc(x),
+        TRUNC    = function(x, ...) trunc(x),
+        LN       = function(x) {
+            x[!is.na(x) & x == 0] <- NaN
+            suppressWarnings(log(x))
+        },
+        LOG10    = function(x) suppressWarnings(log10(x)),
+        SQRT     = function(x) suppressWarnings(sqrt(x)),
+        LNGAMMA  = function(x) suppressWarnings(lgamma(x)),
+        ROUND    = function(x, digits = 0) round(x, digits),
+        RND      = function(x, mult = 1, fuzzbits = 0) sign(x) * floor(abs(x) / mult + 0.5) * mult,
+        MOD      = function(x, y) x - y * trunc(x / y),
+        SIN      = function(x) sin(x),
+        COS      = function(x) cos(x),
+        ARSIN    = function(x) suppressWarnings(asin(x)),
+        ARTAN    = function(x) atan(x),
+        BOXCOX   = function(x, lambda = 0) if (lambda[1] == 0) suppressWarnings(log(x)) else (x ^ lambda[1] - 1) / lambda[1],
+        # logical functions, handling of missing values
+        IF       = function(expr, yes, no) ifelse(rep_len(as.logical(expr), nRow), yes, no),
+        IFMISS   = function(x, yes, no) ifelse(rep_len(is.na(x), nRow), yes, no),
+        NOT      = function(x) !as.logical(x),
+        ANY      = function(x, ...) {
+            crrRes <- rep(FALSE, length(x))
+            for (v in list(...)) crrRes <- crrRes | (!is.na(x) & !is.na(v) & x == v)
+            crrRes[is.na(x)] <- NA
+            as.numeric(crrRes)
+        },
+        RANGE    = function(x, ...) {
+            bndLst <- list(...)
+            if (length(bndLst) == 0 || length(bndLst) %% 2 != 0) stop("RANGE requires pairs of lower and upper bounds.")
+            crrRes <- rep(FALSE, length(x))
+            for (i in seq_len(length(bndLst) %/% 2)) {
+                crrRes <- crrRes | (!is.na(x) & x >= bndLst[[2 * i - 1]] & x <= bndLst[[2 * i]])
+            }
+            crrRes[is.na(x)] <- NA
+            as.numeric(crrRes)
+        },
+        MISSING  = function(x) as.numeric(is.na(x)),
+        SYSMIS   = function(x) as.numeric(is.na(x)),
+        NMISS    = function(...) as.numeric(rowSums(is.na(cbind(...)))),
+        NVALID   = function(...) as.numeric(rowSums(!is.na(cbind(...)))),
+        # row-wise statistics
+        MEAN     = function(..., ignore_missing = 0, min_valid = 0) rowFcn(mean,          list(...), ignore_missing, min_valid),
+        SUM      = function(..., ignore_missing = 0, min_valid = 0) rowFcn(sum,           list(...), ignore_missing, min_valid),
+        MIN      = function(..., ignore_missing = 0, min_valid = 0) rowFcn(min,           list(...), ignore_missing, min_valid),
+        MAX      = function(..., ignore_missing = 0, min_valid = 0) rowFcn(max,           list(...), ignore_missing, min_valid),
+        MEDIAN   = function(..., ignore_missing = 0, min_valid = 0) rowFcn(stats::median, list(...), ignore_missing, min_valid),
+        STDEV    = function(..., ignore_missing = 0, min_valid = 0) rowFcn(stats::sd,     list(...), ignore_missing, min_valid),
+        VAR      = function(..., ignore_missing = 0, min_valid = 0) rowFcn(stats::var,    list(...), ignore_missing, min_valid),
+        CFVAR    = function(..., ignore_missing = 0, min_valid = 0) rowFcn(function(x) stats::sd(x) / mean(x), list(...), ignore_missing, min_valid),
+        # column-wise statistics (optionally per group)
+        VMAX     = function(x, group_by = 0) grpFcn(x, group_by, vFn(max)),
+        VMEAN    = function(x, group_by = 0) grpFcn(x, group_by, vFn(mean)),
+        VMED     = function(x, group_by = 0) grpFcn(x, group_by, vFn(stats::median)),
+        VMIN     = function(x, group_by = 0) grpFcn(x, group_by, vFn(min)),
+        VMODE    = function(x, group_by = 0) grpFcn(x, group_by, vFn(mdeVal)),
+        VN       = function(x, group_by = 0) grpFcn(x, group_by, function(v) sum(!is.na(v))),
+        VROWS    = function(x, group_by = 0) grpFcn(x, group_by, length),
+        VSE      = function(x, group_by = 0) grpFcn(x, group_by, vFn(function(v) stats::sd(v) / sqrt(length(v)))),
+        VSTDEV   = function(x, group_by = 0) grpFcn(x, group_by, vFn(stats::sd)),
+        VSUM     = function(x, group_by = 0) grpFcn(x, group_by, vFn(sum)),
+        VVAR     = function(x, group_by = 0) grpFcn(x, group_by, vFn(stats::var)),
+        Z        = function(x, group_by = 0) zFcn(x, group_by),
+        ABSZ     = function(x, group_by = 0) abs(zFcn(x, group_by)),
+        MAXABSZ  = function(..., group_by = 0) rowFcn(max, lapply(list(...), function(v) abs(zFcn(v, group_by))), 1, 1),
+        IQR      = function(x) iqrFcn(x),
+        ABSIQR   = function(x) abs(iqrFcn(x)),
+        MAXABSIQR = function(...) rowFcn(max, lapply(list(...), function(v) abs(iqrFcn(v))), 1, 1),
+        RANK     = function(x) rank(x, na.last = "keep", ties.method = "average"),
+        # shifting values, row numbers, sampling, look-up
+        OFFSET   = function(x, n = 1) {
+            n   <- as.integer(n[1])
+            idx <- seq_along(x) - n
+            x[ifelse(idx >= 1 & idx <= length(x), idx, NA_integer_)]
+        },
+        ROW      = function() seq_len(nRow),
+        SAMPLE   = function(x, n, otherwise = NA) {
+            x      <- rep_len(x, nRow)
+            crrRes <- x
+            crrRes[] <- otherwise
+            selSmp <- sample.int(nRow, min(n[1], nRow))
+            crrRes[selSmp] <- x[selSmp]
+            crrRes
+        },
+        FILTER   = function(x, expr) {
+            x <- rep_len(x, nRow)
+            x[!(rep_len(as.logical(expr), nRow) %in% TRUE)] <- NA
+            x
+        },
+        MATCH    = function(x, ...) {
+            vlsLst <- lapply(list(...), rep_len, length.out = nRow)
+            x      <- rep_len(x, nRow)
+            crrRes <- rep(NA_integer_, nRow)
+            # backwards, so that the first match is retained
+            for (j in rev(seq_along(vlsLst))) {
+                crrHit <- !is.na(x) & !is.na(vlsLst[[j]]) & x == vlsLst[[j]]
+                crrRes[crrHit] <- j
+            }
+            crrRes
+        },
+        HLOOKUP  = function(index, ...) {
+            vlsMtx <- do.call(cbind, lapply(list(...), rep_len, length.out = nRow))
+            index  <- rep_len(index, nRow)
+            badIdx <- is.na(index) | index < 1 | index > ncol(vlsMtx)
+            index[badIdx] <- 1
+            crrRes <- vlsMtx[cbind(seq_len(nRow), as.integer(index))]
+            crrRes[badIdx] <- NA
+            crrRes
+        },
+        CONTAINS = function(needle, haystack) {
+            needle   <- rep_len(needle,   nRow)
+            haystack <- rep_len(haystack, nRow)
+            if (is.character(needle) || is.character(haystack)) {
+                crrRes <- mapply(function(a, b) if (is.na(a) || is.na(b)) NA else grepl(a, b, fixed = TRUE),
+                                 as.character(needle), as.character(haystack), USE.NAMES = FALSE)
+            } else {
+                crrRes <- needle == haystack
+            }
+            as.integer(crrRes)
+        },
+        # random numbers
+        BETA     = function(alpha, beta)  stats::rbeta(nRow, alpha, beta),
+        GAMMA    = function(shape, scale) stats::rgamma(nRow, shape = shape, scale = scale),
+        NORM     = function(mean, sd)     stats::rnorm(nRow, mean, sd),
+        UNIF     = function(low, high)    stats::runif(nRow, low, high),
+        # type conversion, text functions
+        TEXT     = function(x) as.character(x),
+        VALUE    = function(x) suppressWarnings(as.numeric(x)),
+        SPLIT    = function(x, sep = ",", piece = NA) {
+            vapply(as.character(x), function(s) {
+                if (is.na(s)) return(NA_character_)
+                pcs <- strsplit(s, sep, fixed = TRUE)[[1]]
+                if (is.na(piece)) {
+                    paste(pcs, collapse = " ")
+                } else if (piece >= 1 && piece <= length(pcs)) {
+                    pcs[piece]
+                } else {
+                    NA_character_
+                }
+            }, character(1), USE.NAMES = FALSE)
+        },
+        CONCAT   = function(...) {
+            do.call(paste0, lapply(list(...), function(v) {
+                v <- as.character(v)
+                v[is.na(v)] <- ""
+                v
+            }))
+        },
+        LOWER    = function(x) tolower(as.character(x)),
+        UPCASE   = function(x) toupper(as.character(x)),
+        LTRIM    = function(x, chr = " ") trmFcn(x, chr, TRUE),
+        RTRIM    = function(x, chr = " ") trmFcn(x, chr, FALSE),
+        CHAR.LENGTH = function(x) nchar(as.character(x)),
+        CHAR.SUBSTR = function(x, pos, len = NULL) {
+            x <- as.character(x)
+            if (is.null(len)) substring(x, pos) else substr(x, pos, pos + len - 1)
+        },
+        CHAR.LPAD = function(x, len, chr = " ") {
+            x <- as.character(x)
+            paste0(strrep(chr, pmax(len - nchar(x), 0)), x)
+        },
+        CHAR.RPAD = function(x, len, chr = " ") {
+            x <- as.character(x)
+            paste0(x, strrep(chr, pmax(len - nchar(x), 0)))
+        },
+        CHAR.INDEX  = function(haystack, needle, divisor = NULL) {
+            if (!is.null(divisor)) stop("The third argument (divisor) of CHAR.INDEX / INDEX is not implemented.")
+            posFcn(haystack, needle, FALSE)
+        },
+        CHAR.RINDEX = function(haystack, needle, divisor = NULL) {
+            if (!is.null(divisor)) stop("The third argument (divisor) of CHAR.RINDEX / RINDEX is not implemented.")
+            posFcn(haystack, needle, TRUE)
+        },
+        REPLACE  = function(x, old, new, count = NULL) {
+            if (!is.null(count)) stop("The fourth argument (count) of REPLACE is not implemented.")
+            x   <- rep_len(as.character(x),   nRow)
+            old <- rep_len(as.character(old), nRow)
+            new <- rep_len(as.character(new), nRow)
+            vapply(seq_len(nRow), function(i) {
+                if (anyNA(c(x[i], old[i], new[i]))) NA_character_
+                else if (!nzchar(old[i]))           x[i]
+                else                                gsub(old[i], new[i], x[i], fixed = TRUE)
+            }, character(1))
+        },
+        STRUNC   = function(x, len) sub(" +$", "", substr(as.character(x), 1, len)),
+        # distribution functions (SPSS) that are not related to a particular distribution
+        CDFNORM  = function(x) stats::pnorm(x),
+        PROBIT   = function(p) stats::qnorm(p),
+        SIG.CHISQ = function(q, df)        stats::pchisq(q, df, lower.tail = FALSE),
+        SIG.F     = function(q, df1, df2)  stats::pf(q, df1, df2, lower.tail = FALSE)
+    )
+    for (fcnNme in names(fcnLst)) assign(fcnNme, fcnLst[[fcnNme]], envir = fcnEnv)
+
+    # ---------------------------------------------------------------------------------------------
+    # SPSS distribution functions: CDF.xxx (cumulative distribution function, "p"), PDF.xxx (probability density
+    # function, "d"), IDF.xxx (inverse distribution function, "q"), and RV.xxx (random numbers, "r"). The
+    # parameters of the distributions are according to the SPSS-documentation (e.g., scale instead of rate)
+    dstLst <- list(
+        BERNOULLI = list(p = function(q, pr) stats::pbinom(q, 1, pr),
+                         d = function(q, pr) stats::dbinom(q, 1, pr),
+                         r = function(n, pr) stats::rbinom(n, 1, pr)),
+        BETA      = list(p = stats::pbeta,    d = stats::dbeta,    q = stats::qbeta,    r = stats::rbeta),
+        BINOM     = list(p = stats::pbinom,   d = stats::dbinom,                        r = stats::rbinom),
+        CAUCHY    = list(p = stats::pcauchy,  d = stats::dcauchy,  q = stats::qcauchy,  r = stats::rcauchy),
+        CHISQ     = list(p = stats::pchisq,   d = stats::dchisq,   q = stats::qchisq,   r = stats::rchisq),
+        EXP       = list(p = function(q, a) stats::pexp(q, 1 / a),
+                         d = function(q, a) stats::dexp(q, 1 / a),
+                         q = function(p, a) stats::qexp(p, 1 / a),
+                         r = function(n, a) stats::rexp(n, 1 / a)),
+        F         = list(p = stats::pf,       d = stats::df,       q = stats::qf,       r = stats::rf),
+        GAMMA     = list(p = function(q, a, b) stats::pgamma(q, shape = a, scale = b),
+                         d = function(q, a, b) stats::dgamma(q, shape = a, scale = b),
+                         q = function(p, a, b) stats::qgamma(p, shape = a, scale = b),
+                         r = function(n, a, b) stats::rgamma(n, shape = a, scale = b)),
+        GEOM      = list(p = function(q, pr) stats::pgeom(q - 1, pr),
+                         d = function(q, pr) stats::dgeom(q - 1, pr),
+                         r = function(n, pr) stats::rgeom(n, pr) + 1),
+        HYPER     = list(p = function(q, tot, smp, hits) stats::phyper(q, hits, tot - hits, smp),
+                         d = function(q, tot, smp, hits) stats::dhyper(q, hits, tot - hits, smp),
+                         r = function(n, tot, smp, hits) stats::rhyper(n, hits, tot - hits, smp)),
+        LNORMAL   = list(p = stats::plnorm,   d = stats::dlnorm,   q = stats::qlnorm,   r = stats::rlnorm),
+        LOGISTIC  = list(p = stats::plogis,   d = stats::dlogis,   q = stats::qlogis,   r = stats::rlogis),
+        NORMAL    = list(p = stats::pnorm,    d = stats::dnorm,    q = stats::qnorm,    r = stats::rnorm),
+        POISSON   = list(p = stats::ppois,    d = stats::dpois,                         r = stats::rpois),
+        SRANGE    = list(p = function(q, k, df) stats::ptukey(q, nmeans = k, df = df),
+                         q = function(p, k, df) stats::qtukey(p, nmeans = k, df = df)),
+        T         = list(p = stats::pt,       d = stats::dt,       q = stats::qt,       r = stats::rt),
+        UNIFORM   = list(p = stats::punif,    d = stats::dunif,    q = stats::qunif,    r = stats::runif),
+        WEIBULL   = list(p = stats::pweibull, d = stats::dweibull, q = stats::qweibull, r = stats::rweibull)
+    )
+    fcnPfx <- c(p = "CDF", d = "PDF", q = "IDF", r = "RV")
+    for (dstNme in names(dstLst)) {
+        for (fcnTyp in names(fcnPfx)) {
+            if (is.null(dstLst[[dstNme]][[fcnTyp]])) next
+            assign(paste0(fcnPfx[[fcnTyp]], ".", dstNme),
+                   if (fcnTyp == "r") mkRnd(dstLst[[dstNme]][[fcnTyp]]) else dstLst[[dstNme]][[fcnTyp]], envir = fcnEnv)
+        }
     }
-    if (grepl("offset\\(", strCmd)) {
-        strCmd <- paste0("offset <- function(x, n) c(rep(NaN, ifelse(n > 0, n, 0)), x, rep(NA, ifelse(n < 0, -n, 0)))[seq_along(x) + ifelse(n > 0, 0, -n)]; ", strCmd)
-    }
-    if (grepl("se\\(", strCmd)) {
-        strCmd <- paste0("se <- function(x) sd(x, na.rm = TRUE) / sqrt(sum(!is.na(x))); ", strCmd)
-    }
-    if (grepl("split\\(", strCmd)) {
-        strCmd <- paste("split <- function(x, sep = \",\", piece = NA) {",
-                        "  x <- as.character(x)",
-                        "  if (is.na(piece)) {",
-                        "    as.factor(unname(vapply(x, function(c) paste(strsplit(c, sep)[[1]], collapse = \" \"), character(1))))",
-                        "  } else if (piece > 0) {",
-                        "    as.factor(unname(vapply(x, function(c) strsplit(c, sep)[[1]][piece], character(1))))",
-                        "  } else {",
-                        "    as.factor(rep(NA, length(x)))",
-                        "} }; ",
-                        strCmd,
-                        collapse = "\n")
-    }
-    # replace [VARNAMES] with X (used for apply-function), put function(X) in front of the command
-    paste0("function(X) ", gsub("\\[VARNAMES\\]", "X", strCmd))
+
+    fcnEnv
 }

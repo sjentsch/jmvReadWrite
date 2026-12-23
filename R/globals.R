@@ -602,3 +602,201 @@ jmvPth <- function(inpPth = "", strTgt = "", bfrTgt = TRUE) {
         return()
     }
 }
+
+# =================================================================================================
+# functions for parsing and checking the syntax used by calculate_vars_omv, compute_omv, and recode_omv
+
+# commands of the SPSS-syntax (the first match is used, therefore "ELSE IF" precedes "ELSE" and "IF" is the last)
+synKnd <- c("DO IF"   = "^DO\\s+IF\\b",   "ELSE IF" = "^ELSE\\s+IF\\b", "ELSE"    = "^ELSE\\s*$", "END IF" = "^END\\s+IF\\s*$",
+            "COMPUTE" = "^COMPUTE\\b",    "RECODE"  = "^RECODE\\b",     "IF"      = "^IF\\b",     "IGNORE" = "^(EXECUTE|COMMENT)\\b")
+
+# the syntax is either SPSS-syntax (commands COMPUTE, RECODE, IF, DO IF ... END IF, EXECUTE) or jamovi-syntax
+# (formulas of the form "target = expression"; one per element of crrSyn), but not a mixture of both.
+# prsSyn checks (without changing any data)
+# * that all commands are supported (and not mixing SPSS and jamovi),
+# * that DO IF - ELSE IF - ELSE - END IF are correctly structured,
+# * that the commands, specified in vldKnd (default: NULL, i.e., all), are the only ones used,
+# * and (if the variable names allVar are given), that all expressions can be parsed, that they contain only the
+#   implemented functions and that all variables exist (in the data or created by an earlier command).
+# it returns a list containing the type of syntax (typ: "SPSS" or "jamovi") and the commands (stm), where each
+# command is a list with the command (cmd) and its kind (knd: DO IF, ELSE IF, ELSE, END IF, COMPUTE, RECODE, IF, IGNORE,
+# or jamovi)
+prsSyn <- function(crrSyn = NULL, allVar = NULL, synTyp = c("auto", "SPSS", "jamovi"), vldKnd = NULL) {
+    synTyp <- match.arg(synTyp)
+    if (!is.character(crrSyn) || length(crrSyn) == 0 || !any(nzchar(trimws(crrSyn)))) {
+        stop("The syntax has to be a character (vector) that contains at least one command.")
+    }
+
+    # determine the type of syntax and split it into commands
+    synLns <- unlist(strsplit(crrSyn, "\n", fixed = TRUE))
+    hasSPS <- any(grepl("^\\s*(COMPUTE|RECODE|DO\\s+IF|ELSE|END\\s+IF|IF|EXECUTE|COMMENT)\\b", synLns, ignore.case = TRUE))
+    if (synTyp == "jamovi" && hasSPS) stop("The syntax contains SPSS-commands, but jamovi-syntax was requested.")
+    if (synTyp == "SPSS" || (synTyp == "auto" && hasSPS)) {
+        synTyp <- "SPSS"
+        stmVec <- stmSpl(crrSyn)
+    } else {
+        synTyp <- "jamovi"
+        stmVec <- trimws(synLns)
+        stmVec <- stmVec[nzchar(stmVec)]
+    }
+
+    # classify the commands and check the structure of DO IF
+    stmLst <- list()
+    elsLst <- logical(0)
+    for (crrStm in stmVec) {
+        crrKnd <- if (synTyp == "jamovi") "jamovi" else names(synKnd)[vapply(synKnd, grepl, logical(1), x = crrStm, ignore.case = TRUE)][1]
+        if (is.na(crrKnd) || (crrKnd == "jamovi" && !grepl("^[^=]+=(?!=)", crrStm, perl = TRUE))) {
+            if (synTyp == "SPSS" && grepl("^[^=()]+=(?!=)", crrStm, perl = TRUE)) {
+                stop(sprintf("The syntax mixes SPSS-commands and jamovi-syntax (\"target = expression\" without COMPUTE):\n \"%s\"\n\n", crrStm))
+            } else if (synTyp == "SPSS") {
+                stop(sprintf("The SPSS-command is not supported (only COMPUTE, RECODE, IF, and DO IF ... END IF):\n \"%s\"\n\n", crrStm))
+            } else {
+                stop(sprintf(paste0("The command is neither a supported SPSS-command (COMPUTE, RECODE, IF, DO IF ... END IF) nor jamovi-syntax ",
+                                    "(\"target = expression\"):\n \"%s\"\n\n"), crrStm))
+            }
+        }
+        if (!is.null(vldKnd) && !(crrKnd %in% vldKnd)) {
+            stop(sprintf("Only the following kinds of commands are permitted here: %s. The command \"%s\" is of the kind %s.",
+                         paste(vldKnd, collapse = ", "), crrStm, crrKnd))
+        }
+        if        (crrKnd == "DO IF") {
+            elsLst <- c(elsLst, FALSE)
+        } else if (crrKnd == "ELSE IF") {
+            if (length(elsLst) == 0) stop("ELSE IF without a preceding DO IF.")
+            if (elsLst[length(elsLst)]) stop("ELSE IF after ELSE (within the same DO IF).")
+        } else if (crrKnd == "ELSE") {
+            if (length(elsLst) == 0) stop("ELSE without a preceding DO IF.")
+            if (elsLst[length(elsLst)]) stop("More than one ELSE within the same DO IF.")
+            elsLst[length(elsLst)] <- TRUE
+        } else if (crrKnd == "END IF") {
+            if (length(elsLst) == 0) stop("END IF without a preceding DO IF.")
+            elsLst <- elsLst[-length(elsLst)]
+        }
+        stmLst[[length(stmLst) + 1]] <- list(cmd = crrStm, knd = crrKnd)
+    }
+    if (length(elsLst) > 0) stop("DO IF without a corresponding END IF.")
+
+    # check expressions (functions, variables); variables that are created are available for the following commands
+    if (!is.null(allVar)) {
+        fnEnv  <- cmpFcn(1L)
+        newVar <- allVar
+        addVar <- function(crrVar) if (!any(tolower(newVar) == tolower(crrVar))) c(newVar, crrVar) else newVar
+        for (crrStm in stmLst) {
+            if        (crrStm$knd %in% c("DO IF", "ELSE IF")) {
+                cmpPrs(trimws(sub("^(DO|ELSE)\\s+IF\\s*", "", crrStm$cmd, ignore.case = TRUE)), TRUE, newVar, fnEnv, crrStm$cmd)
+            } else if (crrStm$knd %in% c("COMPUTE", "jamovi", "IF")) {
+                crrCmp <- crrStm$cmd
+                if (crrStm$knd == "IF") {
+                    ifStm <- ifSpl(crrCmp)
+                    cmpPrs(ifStm$cnd, TRUE, newVar, fnEnv, crrCmp)
+                    crrCmp <- ifStm$cmd
+                }
+                cmpCmd <- cmpSpl(crrCmp)
+                cmpPrs(cmpCmd$exp, cmpCmd$isSPS, newVar, fnEnv, crrCmp)
+                newVar <- addVar(cmpCmd$tgt)
+            } else if (crrStm$knd == "RECODE") {
+                for (crrTgt in vldRcd(crrStm$cmd, newVar)) newVar <- addVar(crrTgt)
+            }
+        }
+    }
+
+    list(typ = synTyp, stm = stmLst)
+}
+
+# split the SPSS-syntax into commands (that are terminated with a period that is followed by white space or the end);
+# periods within parentheses or quotes (e.g., in numbers or strings) do not terminate a command, lines starting with "*"
+# (comments) are removed; if a line doesn't end with a period but the next line starts with a command, a period is added
+stmSpl <- function(crrSyn = "") {
+    synLns <- unlist(strsplit(crrSyn, "\n", fixed = TRUE))
+    synLns <- synLns[!grepl("^\\s*\\*", synLns) & nzchar(trimws(synLns))]
+    for (i in seq_len(max(length(synLns) - 1, 0))) {
+        if (!grepl("\\.\\s*$", synLns[i]) &&
+            grepl("^\\s*(COMPUTE|RECODE|DO\\s+IF|ELSE|END\\s+IF|IF|EXECUTE|COMMENT)\\b", synLns[i + 1], ignore.case = TRUE)) {
+            synLns[i] <- paste0(synLns[i], ".")
+        }
+    }
+    synTxt <- paste(synLns, collapse = "\n")
+    chrVec <- strsplit(synTxt, "")[[1]]
+    stmVec <- character(0)
+    staPos <- 1
+    qteChr <- ""
+    dpt    <- 0
+    for (i in seq_along(chrVec)) {
+        if (nzchar(qteChr)) {
+            if (chrVec[i] == qteChr) qteChr <- ""
+        } else if (chrVec[i] == "'" || chrVec[i] == "\"") {
+            qteChr <- chrVec[i]
+        } else if (chrVec[i] == "(") {
+            dpt <- dpt + 1
+        } else if (chrVec[i] == ")") {
+            dpt <- dpt - 1
+        } else if (chrVec[i] == "." && dpt <= 0 && (i == length(chrVec) || grepl("\\s", chrVec[i + 1]))) {
+            stmVec <- c(stmVec, substr(synTxt, staPos, i - 1))
+            staPos <- i + 1
+        }
+    }
+    # a final command without a period is accepted
+    if (staPos <= nchar(synTxt)) stmVec <- c(stmVec, substr(synTxt, staPos, nchar(synTxt)))
+    # line breaks and multiple spaces outside quotes are replaced by one space
+    stmVec <- trimws(vapply(stmVec, function(x) qtdMap(x, function(y) gsub("\\s+", " ", y)), character(1), USE.NAMES = FALSE))
+
+    stmVec[nzchar(stmVec)]
+}
+
+# position of the closing parenthesis that belongs to the opening parenthesis at the position staPos
+grpEnd <- function(inpStr = "", staPos = 1, crrCmd = "") {
+    chrVec <- strsplit(inpStr, "")[[1]]
+    qteChr <- ""
+    dpt    <- 0
+    for (i in seq(staPos, length(chrVec))) {
+        if (nzchar(qteChr)) {
+            if (chrVec[i] == qteChr) qteChr <- ""
+        } else if (chrVec[i] == "'" || chrVec[i] == "\"") {
+            qteChr <- chrVec[i]
+        } else if (chrVec[i] == "(") {
+            dpt <- dpt + 1
+        } else if (chrVec[i] == ")") {
+            dpt <- dpt - 1
+            if (dpt == 0) return(i)
+        }
+    }
+
+    stop(sprintf("Unbalanced parentheses in the command:\n \"%s\"\n\n", crrCmd))
+}
+
+# split the SPSS-command IF (condition) target = expression into the condition and a COMPUTE-command
+ifSpl <- function(ifStm = "") {
+    ifStr <- trimws(sub("^IF", "", ifStm, ignore.case = TRUE))
+    if (!startsWith(ifStr, "(")) stop(sprintf("The condition of IF must be enclosed in parentheses:\n \"%s\"\n\n", ifStm))
+    endPos <- grpEnd(ifStr, 1, ifStm)
+
+    list(cnd = substr(ifStr, 1, endPos), cmd = paste("COMPUTE", trimws(substr(ifStr, endPos + 1, nchar(ifStr)))))
+}
+
+# =================================================================================================
+# evaluate a condition and return a logical vector (cndEvl; may contain NA) or select rows (cndSel; NA is treated as
+# FALSE) - used by compute_omv, recode_omv, and calculate_vars_omv
+
+cndEvl <- function(dtaFrm = NULL, crrCnd = NULL) {
+    nRow <- nrow(dtaFrm)
+    if (is.null(crrCnd)) return(rep(TRUE, nRow))
+    if (is.character(crrCnd)) {
+        if (length(crrCnd) != 1 || !nzchar(trimws(crrCnd))) stop("A condition given as character must be a single, non-empty character string.")
+        fcnEnv <- cmpFcn(nRow)
+        crrCnd <- cmpEvl(cmpPrs(trimws(crrCnd), TRUE, names(dtaFrm), fcnEnv, crrCnd)$exp, dtaFrm, fcnEnv, crrCnd)
+    }
+    crrCnd <- as.logical(crrCnd)
+    if (length(crrCnd) == 1) crrCnd <- rep(crrCnd, nRow)
+    if (length(crrCnd) != nRow) {
+        stop(sprintf("The condition must either be a single value or have one value per row (%d), but has %d values.", nRow, length(crrCnd)))
+    }
+
+    crrCnd
+}
+
+cndSel <- function(dtaFrm = NULL, crrCnd = NULL) {
+    selRow <- cndEvl(dtaFrm, crrCnd)
+    selRow[is.na(selRow)] <- FALSE
+
+    selRow
+}

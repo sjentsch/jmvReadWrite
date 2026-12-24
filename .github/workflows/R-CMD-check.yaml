@@ -48,7 +48,7 @@ jobs:
           )
           if [[ "$EVENT_NAME" == "schedule" || "$EVENT_NAME" == "workflow_dispatch" \
                 || ( "$EVENT_NAME" == "push" && ( "$REF_NAME" == "main" || "$REF_NAME" == "master" ) ) ]]; then
-            cfg=$(jq -c '[{"os": "macos-15", "r": "release"}] + .' <<< "$cfg")
+            cfg=$(jq -c '[{"os": "macos-latest", "r": "release"}] + .' <<< "$cfg")
           fi
           echo "config=$(jq -c . <<< "$cfg")" >> "$GITHUB_OUTPUT"
 

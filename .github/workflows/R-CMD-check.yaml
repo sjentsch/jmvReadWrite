@@ -18,11 +18,11 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          - {os: macos-latest,    r: 'release'}
-          - {os: windows-latest,  r: 'release'}
-          - {os: ubuntu-latest,   r: 'devel', http-user-agent: 'release'}
+          - {os: macos-15,         r: 'release'}
+          - {os: windows-latest,   r: 'release'}
+          - {os: ubuntu-latest,    r: 'devel', http-user-agent: 'release'}
           - {os: ubuntu-latest,    r: 'devel', http-user-agent: 'release', mkl: true}
-          - {os: ubuntu-latest,   r: 'release'}
+          - {os: ubuntu-latest,    r: 'release'}
           - {os: ubuntu-latest,    r: 'oldrel-1'}
           - {os: ubuntu-latest,    r: 'nold',  container: 'ghcr.io/r-hub/containers/nold:latest'}
           - {os: ubuntu-26.04-arm, r: 'release'}
@@ -40,13 +40,21 @@ jobs:
 
     steps:
       - name: Check out package
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Install Intel MKL     # this step only executes if mkl is set to true in the matrix configuration
         if: ${{ matrix.config.mkl == true }}
         run: |
+          sudo add-apt-repository -y multiverse
           sudo apt-get update
-          curl -s https://githubusercontent.com | sudo bash
+          sudo apt-get install -y libmkl-rt
+          sudo update-alternatives --set libblas.so.3-x86_64-linux-gnu   /usr/lib/x86_64-linux-gnu/libmkl_rt.so
+          sudo update-alternatives --set liblapack.so.3-x86_64-linux-gnu /usr/lib/x86_64-linux-gnu/libmkl_rt.so
+
+      - name: Show BLAS/LAPACK
+        if: ${{ matrix.config.mkl == true }}
+        run: Rscript -e 'print(extSoftVersion()[c("BLAS")]); print(La_library())'
+        shell: bash
 
       - name: Set up pandoc (all except from noLD)
         if: ${{ matrix.config.r != 'nold' }}

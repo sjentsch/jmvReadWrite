@@ -51,11 +51,6 @@ jobs:
           sudo update-alternatives --set libblas.so.3-x86_64-linux-gnu   /usr/lib/x86_64-linux-gnu/libmkl_rt.so
           sudo update-alternatives --set liblapack.so.3-x86_64-linux-gnu /usr/lib/x86_64-linux-gnu/libmkl_rt.so
 
-      - name: Show BLAS/LAPACK
-        if: ${{ matrix.config.mkl == true }}
-        run: Rscript -e 'print(extSoftVersion()[c("BLAS")]); print(La_library())'
-        shell: bash
-
       - name: Set up pandoc (all except from noLD)
         if: ${{ matrix.config.r != 'nold' }}
         uses: r-lib/actions/setup-pandoc@v2
@@ -98,6 +93,13 @@ jobs:
           install.packages('pak', repos = 'https://r-lib.github.io/p3m/dev')
           pak::local_install_dev_deps(upgrade = TRUE)
           pak::pkg_install(c('rcmdcheck', 'XML', 'roxygen2'))
+        shell: Rscript {0}
+
+      - name: Show BLAS/LAPACK
+        if: ${{ matrix.config.mkl == true }}
+        run: |
+          print(extSoftVersion()[c("BLAS")])
+          print(La_library())
         shell: Rscript {0}
 
       - name: Document

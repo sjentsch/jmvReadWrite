@@ -1,15 +1,59 @@
 # Workflow derived from https://github.com/r-lib/actions/tree/master/examples
 # Need help debugging build failures? Start at https://github.com/r-lib/actions#where-to-find-help
+#
+# macOS (arm64) runners have had long queues for months. The macOS check therefore
+# only runs on pushes to main/master, weekly (schedule) and on manual dispatch,
+# not on pull requests or pushes to feature branches.
 on:
   push:
     branches: ['**']
   pull_request:
     branches: [main, master]
+  schedule:
+    - cron: "0 5 * * 1"          # Mondays, 05:00 UTC
+  workflow_dispatch:
 
 name: R-CMD-check
 
+# Cancel superseded runs (frees up scarce runner capacity)
+concurrency:
+  group: R-CMD-check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # Builds the build matrix; the macOS entry is only added when it is wanted
+  matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      config: ${{ steps.set.outputs.config }}
+    steps:
+      - id: set
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          cfg=$(cat <<'EOF'
+          [
+            {"os": "windows-latest",   "r": "release"},
+            {"os": "ubuntu-latest",    "r": "devel", "http-user-agent": "release"},
+            {"os": "ubuntu-latest",    "r": "devel", "http-user-agent": "release", "mkl": true},
+            {"os": "ubuntu-latest",    "r": "release"},
+            {"os": "ubuntu-latest",    "r": "oldrel-1"},
+            {"os": "ubuntu-latest",    "r": "nold", "container": "ghcr.io/r-hub/containers/nold:latest"},
+            {"os": "ubuntu-26.04-arm", "r": "release"},
+            {"os": "ubuntu-26.04-arm", "r": "devel", "http-user-agent": "release"}
+          ]
+          EOF
+          )
+          if [[ "$EVENT_NAME" == "schedule" || "$EVENT_NAME" == "workflow_dispatch" \
+                || ( "$EVENT_NAME" == "push" && ( "$REF_NAME" == "main" || "$REF_NAME" == "master" ) ) ]]; then
+            cfg=$(jq -c '[{"os": "macos-15", "r": "release"}] + .' <<< "$cfg")
+          fi
+          echo "config=$(jq -c . <<< "$cfg")" >> "$GITHUB_OUTPUT"
+
   R-CMD-check:
+    needs: matrix
     runs-on: ${{ matrix.config.os }}
 
     name: ${{ matrix.config.os }} (${{ matrix.config.r }})${{ matrix.config.mkl && ' + MKL' || '' }}
@@ -17,16 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        config:
-          - {os: macos-15,         r: 'release'}
-          - {os: windows-latest,   r: 'release'}
-          - {os: ubuntu-latest,    r: 'devel', http-user-agent: 'release'}
-          - {os: ubuntu-latest,    r: 'devel', http-user-agent: 'release', mkl: true}
-          - {os: ubuntu-latest,    r: 'release'}
-          - {os: ubuntu-latest,    r: 'oldrel-1'}
-          - {os: ubuntu-latest,    r: 'nold',  container: 'ghcr.io/r-hub/containers/nold:latest'}
-          - {os: ubuntu-26.04-arm, r: 'release'}
-          - {os: ubuntu-26.04-arm, r: 'devel', http-user-agent: 'release'}
+        config: ${{ fromJSON(needs.matrix.outputs.config) }}
 
     # Dynamically apply the R-hub container only for the noLD target
     container:

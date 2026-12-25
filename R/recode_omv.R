@@ -46,12 +46,13 @@
 #'
 #' @examples
 #' # recode the variable "Image" into a new variable with three categories
-#' dtaFrm <- jmvReadWrite::recode_omv(dtaInp = jmvReadWrite::AlbumSales,
-#'                                    crrSyn = "RECODE Image (LO THRU 4 = 1) (5 THRU 7 = 2) (ELSE = 3) INTO ImgCat.")
+#' crrRcd <- "RECODE Image (LO THRU 4 = 1) (5 THRU 7 = 2) (ELSE = 3) INTO ImgCat."
+#' dtaFrm <- jmvReadWrite::recode_omv(dtaInp = jmvReadWrite::AlbumSales, crrSyn = crrRcd)
 #' table(dtaFrm$ImgCat)
 #' # recode only those rows where a condition is fulfilled
 #' dtaFrm <- jmvReadWrite::recode_omv(dtaInp = jmvReadWrite::AlbumSales,
-#'                                    crrSyn = "RECODE Image (10 = 9)", crrCnd = "Sales > 100")
+#'                                    crrSyn = "RECODE Image (10 = 9)",
+#'                                    crrCnd = "Sales > 100")
 #' table(dtaFrm$Image)
 #'
 #' @export recode_omv
@@ -123,7 +124,7 @@ rcdPrt <- function(dtaFrm = NULL, crrVar = "", selRow = NULL, crrRcd = "") {
 
 # check a RECODE-command (variables, specifications) without executing it; returns the names of the target variables
 # (INTO) so that they can be used as variables in the following commands
-vldRcd <- function(rcdStm = "", allVar = c()) {
+vldRcd <- function(rcdStm = "", allVar = NULL) {
     rcdStr <- trimws(sub("\\.$", "", trimws(sub("^RECODE\\s+", "", trimws(rcdStm), ignore.case = TRUE))))
     tgtNme <- character(0)
     for (crrVar in scnTop(rcdStr, "/")) {
@@ -281,7 +282,7 @@ rcdScn <- function(inpStr = "", crrRcd = "") {
 }
 
 # list of variables (variable names separated by spaces or commas, abbreviated lists "a TO c" are expanded)
-vrsLst <- function(vrsTxt = "", allVar = c(), crrRcd = "") {
+vrsLst <- function(vrsTxt = "", allVar = NULL, crrRcd = "") {
     vrsVec <- strsplit(trimws(expTO(vrsTxt, allVar)), "[[:space:],]+")[[1]]
     vrsVec <- vrsVec[nzchar(vrsVec)]
     if (length(vrsVec) == 0) {

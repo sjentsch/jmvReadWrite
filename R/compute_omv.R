@@ -2,10 +2,7 @@
 # https://raw.githubusercontent.com/jamovi/jamovi/refs/heads/main/client/main/vareditor/formulatoolbar.ts
 # on Linux: curl -s https://raw.githubusercontent.com/jamovi/jamovi/refs/heads/main/client/main/vareditor/formulatoolbar.ts | grep "^\s*{ name:" | cut -d\' -f2 | sort | sed ':a;N;$!ba;s/\n/", "/g'
 # SPSS COMPUTE command
-# https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=expressions-arithmetic-operations
-# https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=expressions-relational-operators
-# https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=expressions-logical-operators
-# https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=expressions-not-logical-operator
+# https://www.ibm.com/docs/en/spss-statistics/cd?topic=reference-compute
 
 #' Compute a variable (using jamovi- or SPSS-syntax) in .omv-files for the statistical spreadsheet 'jamovi'
 #' (<https://www.jamovi.org>)
@@ -63,7 +60,8 @@
 #' table(dtaFrm[, "bigSale"])
 #' # calculate a variable only for those rows where a condition is fulfilled
 #' dtaFrm <- jmvReadWrite::compute_omv(dtaInp = jmvReadWrite::AlbumSales,
-#'                                     crrSyn = "COMPUTE ratio = Sales / Adverts.", crrCnd = "Adverts > 0")
+#'                                     crrSyn = "COMPUTE ratio = Sales / Adverts.",
+#'                                     crrCnd = "Adverts > 0")
 #' summary(dtaFrm[, "ratio"])
 #'
 #' @export compute_omv
@@ -93,7 +91,7 @@ compute_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, crrCnd = NULL
 # the main workhorse function: cmpOne (compute commands one-by-one)
 cmpOne <- function(dtaFrm = NULL, crrCmp = "", selRow = NULL) {
     nRow <- nrow(dtaFrm)
-    allVar <- names(dtaFrm)
+    varAll <- names(dtaFrm)
     if (is.null(selRow)) selRow <- rep(TRUE, nRow)
 
     # split the command into the target variable and the expression
@@ -104,7 +102,7 @@ cmpOne <- function(dtaFrm = NULL, crrCmp = "", selRow = NULL) {
 
     # parse the expression, check it, and evaluate it
     fcnEnv <- cmpFcn(nRow)
-    prsExp <- cmpPrs(expStr, isSPS, allVar, fcnEnv, crrCmp)
+    prsExp <- cmpPrs(expStr, isSPS, varAll, fcnEnv, crrCmp)
     crrVal <- cmpEvl(prsExp$exp, dtaFrm, fcnEnv, crrCmp)
     if (is.logical(crrVal)) crrVal <- as.numeric(crrVal)
     if (!length(crrVal) %in% c(1L, nRow)) {
@@ -114,7 +112,7 @@ cmpOne <- function(dtaFrm = NULL, crrCmp = "", selRow = NULL) {
     crrVal <- rep_len(crrVal, nRow)
 
     # SPSS variable names are not case-sensitive: use the spelling of an already existing variable
-    if (any(tolower(allVar) == tolower(tgtNme))) tgtNme <- allVar[tolower(allVar) == tolower(tgtNme)][1]
+    if (any(tolower(varAll) == tolower(tgtNme))) tgtNme <- varAll[tolower(varAll) == tolower(tgtNme)][1]
 
     if (all(selRow)) {
         # if the command contains only functions that are available in jamovi, assign the required attributes
@@ -128,7 +126,7 @@ cmpOne <- function(dtaFrm = NULL, crrCmp = "", selRow = NULL) {
     } else {
         # conditional calculation: rows that are not selected keep their values (or are missing in new variables);
         # since a formula can't contain the condition, the variable is a normal data column
-        oldVal <- if (tgtNme %in% allVar) cnvInp(dtaFrm[[tgtNme]]) else rep(NA, nRow)
+        oldVal <- if (tgtNme %in% varAll) cnvInp(dtaFrm[[tgtNme]]) else rep(NA, nRow)
         oldVal[selRow] <- crrVal[selRow]
         dtaFrm[[tgtNme]] <- oldVal
     }
@@ -183,8 +181,8 @@ jmvFcn <- function() {
 
     fcnLst <- rep(list(character(0)), length(fcnNme))
     names(fcnLst) <- fcnNme
-    fcnLst[c("MEAN", "SUM")]                                                          <- list(c("ignore_missing", "min_valid"))
-    fcnLst[c("STDEV", "VAR")]                                                         <- list("ignore_missing")
+    fcnLst[c("MEAN", "SUM")]  <- list(c("ignore_missing", "min_valid"))
+    fcnLst[c("STDEV", "VAR")] <- list("ignore_missing")
     fcnLst[c("ABSZ", "MAXABSZ", "Z", "VMAX", "VMEAN", "VMED", "VMIN", "VMODE", "VN", "VROWS", "VSE", "VSTDEV", "VSUM", "VVAR")] <- list("group_by")
     fcnLst[["SAMPLE"]] <- "otherwise"
     fcnLst[["SPLIT"]]  <- c("sep", "piece")
@@ -206,17 +204,17 @@ qtdMap <- function(inpStr = "", fcnMap = identity) {
 }
 
 # expand variable lists (a TO c) into a comma-separated list of variable names
-expTO <- function(crrStr = "", allVar = c()) {
+expTO <- function(crrStr = "", varAll = NULL) {
     ptnVar <- "[A-Za-z_@][A-Za-z0-9_.@]*"
     mtcTO  <- gregexpr(paste0(ptnVar, "\\s+TO\\s+", ptnVar), crrStr, ignore.case = TRUE, perl = TRUE)
     if (mtcTO[[1]][1] == -1) return(crrStr)
     expLst <- vapply(regmatches(crrStr, mtcTO)[[1]], function(x) {
-        vrsTO <- trimws(strsplit(gsub("\\s+[Tt][Oo]\\s+", "\001", x), "\001", fixed = TRUE)[[1]])
-        vrsPs <- match(tolower(vrsTO), tolower(allVar))
-        if (anyNA(vrsPs) || vrsPs[1] > vrsPs[2]) {
+        varTO  <- trimws(strsplit(gsub("\\s+[Tt][Oo]\\s+", "\001", x), "\001", fixed = TRUE)[[1]])
+        varPrs <- match(tolower(varTO), tolower(varAll))
+        if (anyNA(varPrs) || varPrs[1] > varPrs[2]) {
             stop(sprintf("The variable list \"%s\" is invalid (a variable is not contained in the data, or they are in the wrong order).", x))
         }
-        paste(allVar[seq(vrsPs[1], vrsPs[2])], collapse = ", ")
+        paste(varAll[seq(varPrs[1], varPrs[2])], collapse = ", ")
     }, character(1), USE.NAMES = FALSE)
     regmatches(crrStr, mtcTO) <- list(expLst)
 
@@ -224,11 +222,11 @@ expTO <- function(crrStr = "", allVar = c()) {
 }
 
 # translate the SPSS-operators into R-operators (only applied to the parts of the expression outside of quotes)
-cmpPcs <- function(crrStr = "", isSPS = FALSE, allVar = c()) {
+cmpPcs <- function(crrStr = "", isSPS = FALSE, varAll = NULL) {
     if (!isSPS) return(crrStr)
     crrStr <- gsub("\\$SYSMIS",  "NA",    crrStr, ignore.case = TRUE)
     crrStr <- gsub("\\$CASENUM", "ROW()", crrStr, ignore.case = TRUE)
-    crrStr <- expTO(crrStr, allVar)
+    crrStr <- expTO(crrStr, varAll)
     crrStr <- gsub("<>", "!=", gsub("~=", "!=", crrStr, fixed = TRUE), fixed = TRUE)
     crrStr <- gsub("~",  "!",  crrStr, fixed = TRUE)
     for (opr in list(c("AND", "&"), c("OR", "|"), c("NOT", "!"), c("EQ", "=="), c("NE", "!="),
@@ -245,8 +243,8 @@ cmpPcs <- function(crrStr = "", isSPS = FALSE, allVar = c()) {
 
 # parse the expression and translate it into an expression that only contains known functions / variables
 # (the result is a list with the expression and a flag whether it can be stored as jamovi-formula)
-cmpPrs <- function(crrStr = "", isSPS = FALSE, allVar = c(), fcnEnv = NULL, crrCmp = "") {
-    prsStr <- qtdMap(crrStr, function(x) cmpPcs(x, isSPS, allVar))
+cmpPrs <- function(crrStr = "", isSPS = FALSE, varAll = NULL, fcnEnv = NULL, crrCmp = "") {
+    prsStr <- qtdMap(crrStr, function(x) cmpPcs(x, isSPS, varAll))
     prsExp <- tryCatch(parse(text = prsStr, keep.source = FALSE),
                        error = function(e) {
                            stop(sprintf("The expression could not be parsed:\n \"%s\"\n%s\n\n", crrCmp, conditionMessage(e)),
@@ -255,16 +253,16 @@ cmpPrs <- function(crrStr = "", isSPS = FALSE, allVar = c(), fcnEnv = NULL, crrC
     if (length(prsExp) != 1) stop(sprintf("The expression must consist of exactly one term:\n \"%s\"\n\n", crrCmp))
     fcnInf <- new.env()
     fcnInf$jmv <- TRUE
-    nrmExp <- cmpNrm(prsExp[[1]], isSPS, allVar, fcnEnv, fcnInf, crrCmp)
+    nrmExp <- cmpNrm(prsExp[[1]], isSPS, varAll, fcnEnv, fcnInf, crrCmp)
 
     list(exp = nrmExp, jmv = fcnInf$jmv)
 }
 
-cmpNrm <- function(crrExp = NULL, isSPS = FALSE, allVar = c(), fcnEnv = NULL, fcnInf = NULL, crrCmp = "") {
+cmpNrm <- function(crrExp = NULL, isSPS = FALSE, varAll = NULL, fcnEnv = NULL, fcnInf = NULL, crrCmp = "") {
     if (is.call(crrExp)) {
         if (!is.symbol(crrExp[[1]])) stop(sprintf("Only named functions can be called in expressions:\n \"%s\"\n\n", crrCmp))
         fcnNme <- as.character(crrExp[[1]])
-        crrArg <- lapply(as.list(crrExp)[-1], cmpNrm, isSPS = isSPS, allVar = allVar, fcnEnv = fcnEnv, fcnInf = fcnInf, crrCmp = crrCmp)
+        crrArg <- lapply(as.list(crrExp)[-1], cmpNrm, isSPS = isSPS, varAll = varAll, fcnEnv = fcnEnv, fcnInf = fcnInf, crrCmp = crrCmp)
         # operators are kept (but their arguments have been checked)
         if (fcnNme %in% opsVld) return(as.call(c(list(crrExp[[1]]), crrArg)))
 
@@ -297,10 +295,10 @@ cmpNrm <- function(crrExp = NULL, isSPS = FALSE, allVar = c(), fcnEnv = NULL, fc
     } else if (is.symbol(crrExp)) {
         # variables: allow for different upper- / lowercase spelling
         varNme <- as.character(crrExp)
-        if (varNme %in% allVar) {
+        if (varNme %in% varAll) {
             crrExp
-        } else if (any(tolower(allVar) == tolower(varNme))) {
-            as.symbol(allVar[tolower(allVar) == tolower(varNme)][1])
+        } else if (any(tolower(varAll) == tolower(varNme))) {
+            as.symbol(varAll[tolower(varAll) == tolower(varNme)][1])
         } else {
             stop(sprintf("Variable \"%s\" is not contained in the data, formula can't be calculated:\n \"%s\"\n\n", varNme, crrCmp))
         }
@@ -360,7 +358,7 @@ cmpFcn <- function(nRow = 1L) {
             if (ignMis) x <- x[!is.na(x)]
             suppressWarnings(as.numeric(FUN(x)))
         }, numeric(1))
-        crrRes[vldCnt < max(minVld, ifelse(ignMis, 1, 0))] <- NA
+        crrRes[vldCnt < max(minVld, as.integer(ignMis))] <- NA
 
         crrRes
     }

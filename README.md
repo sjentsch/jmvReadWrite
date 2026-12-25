@@ -1,7 +1,7 @@
 
 <!-- README.md is generated from README.Rmd. Please edit that file -->
 
-# jmvReadWrite <a href="https://sjentsch.github.io/jmvReadWrite/"><img src="man/figures/logo.svg" align="right" width="20%" /></a>
+# jmvReadWrite <a href="https://sjentsch.github.io/jmvReadWrite/"><img src="man/figures/logo.svg" align="right" width="20%" alt="jmvReadWrite website"/></a>
 
 <!---
 <br clear="all">
@@ -12,7 +12,7 @@
 [![Project Status: Active – The project has reached a stable, usable
 state and is being actively
 developed.](https://www.repostatus.org/badges/latest/active.svg)](https://www.repostatus.org/#active)
-[![License](https://img.shields.io/badge/License-AGPL%20v3-green.svg)](https://www.gnu.org/licenses/agpl-3.0.html)
+[![License](https://img.shields.io/badge/License-AGPL%20v3-green.svg)](https://opensource.org/license/agpl-v3)
 [![Downloads](https://cranlogs.r-pkg.org/badges/jmvReadWrite?color=brightgreen)](https://cran.r-project.org/package=jmvReadWrite)
 [![Last
 commit](https://img.shields.io/github/last-commit/sjentsch/jmvReadWrite?logo=GitHub)](https://github.com/sjentsch/jmvReadWrite)
@@ -47,9 +47,9 @@ If you find the package useful, please cite it as:
 <div style="background-color:rgb(245, 245, 245); padding: 20px 20px 1px; border-radius:5px;">
 
 <p>
-Bulus M, Jentschke S (2026). <em>pwrss: Statistical Power, Sample Size,
-and Detectable Effect Calculations</em>. R package version 1.3.3,
-<a href="https://doi.org/10.32614/CRAN.package.pwrss">https://doi.org/10.32614/CRAN.package.pwrss</a>.
+Jentschke S (2026). <em>jmvReadWrite: Read and Write jamovi Files</em>.
+R package version 0.5.0,
+<a href="https://CRAN.R-project.org/package=jmvReadWrite">https://CRAN.R-project.org/package=jmvReadWrite</a>.
 </p>
 
 </div>
@@ -210,7 +210,7 @@ list.files(".", "Trial.omv")
 #> [1] "Trial.omv"
 file.info("Trial.omv")[, c("size", "isdir", "mode")]
 #>           size isdir mode
-#> Trial.omv 2522 FALSE  644
+#> Trial.omv 2520 FALSE  644
 unlink("Trial.omv")
 ```
 
@@ -329,7 +329,8 @@ with data management tasks that are frequently required:
 
 ## Authors
 
-[Sebastian Jentschke](https://www.uib.no/en/persons/Sebastian.Jentschke)
+[Sebastian
+Jentschke](https://www.uib.no/en/find-employees/sebastian.jentschke)
 
 ## License
 

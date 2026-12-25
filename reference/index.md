@@ -114,6 +114,30 @@ the variables
   Label columns / variables in .omv-files for the statistical
   spreadsheet 'jamovi' (<https://www.jamovi.org>)
 
+## Compute and recode variables
+
+Calculate or recode variables mimicking the syntax of the SPSS-commands
+COMPUTE, RECODE, and DO IF, compute_omv also accepts jamovi syntax
+
+- [`compute_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/compute_omv.md)
+  :
+
+  Compute a variable (using jamovi- or SPSS-syntax) in .omv-files for
+  the statistical spreadsheet 'jamovi' (<https://www.jamovi.org>)
+
+- [`recode_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/recode_omv.md)
+  :
+
+  Recode variables (using SPSS-syntax) in .omv-files for the statistical
+  spreadsheet 'jamovi' (<https://www.jamovi.org>)
+
+- [`calculate_vars_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/calculate_vars_omv.md)
+  :
+
+  Calculate and recode variables using SPSS-syntax (COMPUTE, RECODE, IF,
+  DO IF ... END IF) in .omv-files for the statistical spreadsheet
+  'jamovi' (<https://www.jamovi.org>)
+
 ## Transform or aggregate variables
 
 Transform (skewed) variables (to achieve a normal distribution),

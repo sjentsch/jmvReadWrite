@@ -291,7 +291,8 @@ with data management tasks that are frequently required:
 
 ## Authors
 
-[Sebastian Jentschke](https://www.uib.no/en/persons/Sebastian.Jentschke)
+[Sebastian
+Jentschke](https://www.uib.no/en/find-employees/sebastian.jentschke)
 
 ## License
 

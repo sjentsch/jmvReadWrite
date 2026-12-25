@@ -272,7 +272,7 @@ test_that("globals work", {
     expect_error(grpEnd("(a (b)", 1), "Unbalanced parentheses")
     expect_error(grpEnd("(a ')", 1), "Unbalanced parentheses")
     expect_error(grpEnd("(a = ')'", 1), "Unbalanced parentheses")
-    
+
     expect_error(cndSel(tmpDF, c(TRUE, FALSE)), "condition must either be a single value or have one value per row")
     expect_error(cndSel(tmpDF, ""), "condition given as character must be a single, non-empty character string")
 })

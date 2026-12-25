@@ -4,58 +4,64 @@ test_that("recode_omv works", {
     varAll <- names(dtaInp)
 
     # in place; single values and lists of values (separated by comma or space)
-    expect_equal(rcdOne(dtaInp, "RECODE x (1 = 10) (2,3 = 20).")$x, c(10, 20, 20, 4, 5, NA))
-    expect_equal(rcdOne(dtaInp, "RECODE x (1 = 10) (2 3 = 20).")$x, c(10, 20, 20, 4, 5, NA))
-    expect_equal(rcdOne(dtaInp, "RECODE x (1 = 10) (2 3 = 20)")$x,  c(10, 20, 20, 4, 5, NA))
-    expect_equal(rcdOne(dtaInp, "recode x (1 = 10).")$x, c(10, 2, 3, 4, 5, NA))
-    expect_equal(rcdOne(dtaInp, "x (1 = 10).")$x,        c(10, 2, 3, 4, 5, NA))
+    expect_identical(rcdOne(dtaInp, "RECODE x (1 = 10) (2,3 = 20).")$x, c(10, 20, 20, 4, 5, NA))
+    expect_identical(rcdOne(dtaInp, "RECODE x (1 = 10) (2 3 = 20).")$x, c(10, 20, 20, 4, 5, NA))
+    expect_identical(rcdOne(dtaInp, "RECODE x (1 = 10) (2 3 = 20)")$x,  c(10, 20, 20, 4, 5, NA))
+    expect_identical(rcdOne(dtaInp, "recode x (1 = 10).")$x, c(10, 2, 3, 4, 5, NA))
+    expect_identical(rcdOne(dtaInp, "x (1 = 10).")$x,        c(10, 2, 3, 4, 5, NA))
     # ranges, LO and HI; into a new variable, the original variable is retained and values that are
     # not covered are missing
     df4Chk <- rcdOne(dtaInp, "RECODE x (LO THRU 2 = 1) (3 THRU HI = 2) INTO a.")
-    expect_identical(names(df4Chk), c(varAll, "a"))
-    expect_equal(df4Chk$x, dtaInp$x)
-    expect_equal(df4Chk$a, c(1, 1, 2, 2, 2, NA))
-    expect_equal(rcdOne(dtaInp, "RECODE x (LOWEST THRU 2 = 1) (3 THRU HIGHEST = 2) INTO a.")$a, c(1, 1, 2, 2, 2, NA))
-    expect_equal(rcdOne(dtaInp, "RECODE x (1 THRU 3 = 1) (2 THRU 5 = 2) INTO a.")$a, c(1, 1, 1, 2, 2, NA))
-    expect_equal(rcdOne(dtaInp, "RECODE x (1 = 0) (ELSE = 9) INTO y.")$y, c(0, 9, 9, 9, 9, 9))
-    expect_equal(rcdOne(dtaInp, "RECODE x (SYSMIS = -1) (ELSE = COPY) INTO y.")$y, c(1, 2, 3, 4, 5, -1))
-    expect_equal(rcdOne(dtaInp, "RECODE x (MISSING = 0).")$x, c(1, 2, 3, 4, 5, 0))
-    expect_equal(rcdOne(dtaInp, "RECODE x (5 = SYSMIS).")$x, c(1, 2, 3, 4, NA, NA))
-    expect_equal(rcdOne(dtaInp, "RECODE x (1.5 THRU 3.5 = 0).")$x, c(1, 0, 0, 4, 5, NA))
-    expect_equal(rcdOne(dtaInp, "RECODE x (-1 THRU 1 = 0).")$x, c(0, 2, 3, 4, 5, NA))
+    expect_named(df4Chk, c(varAll, "a"))
+    expect_identical(df4Chk$x, dtaInp$x)
+    expect_identical(df4Chk$a, c(1, 1, 2, 2, 2, NA))
+    expect_identical(rcdOne(dtaInp, "RECODE x (LOWEST THRU 2 = 1) (3 THRU HIGHEST = 2) INTO a.")$a, c(1, 1, 2, 2, 2, NA))
+    expect_identical(rcdOne(dtaInp, "RECODE x (1 THRU 3 = 1) (2 THRU 5 = 2) INTO a.")$a, c(1, 1, 1, 2, 2, NA))
+    expect_identical(rcdOne(dtaInp, "RECODE x (1 = 0) (ELSE = 9) INTO y.")$y, c(0, 9, 9, 9, 9, 9))
+    expect_identical(rcdOne(dtaInp, "RECODE x (SYSMIS = -1) (ELSE = COPY) INTO y.")$y, c(1, 2, 3, 4, 5, -1))
+    expect_identical(rcdOne(dtaInp, "RECODE x (MISSING = 0).")$x, c(1, 2, 3, 4, 5, 0))
+    expect_identical(rcdOne(dtaInp, "RECODE x (5 = SYSMIS).")$x, c(1, 2, 3, 4, NA, NA))
+    expect_identical(rcdOne(dtaInp, "RECODE x (1.5 THRU 3.5 = 0).")$x, c(1, 0, 0, 4, 5, NA))
+    expect_identical(rcdOne(dtaInp, "RECODE x (-1 THRU 1 = 0).")$x, c(0, 2, 3, 4, 5, NA))
     # recoding into an existing variable: values that are not covered are retained
-    expect_equal(rcdOne(rcdOne(dtaInp, "RECODE x (ELSE = 0) INTO a."), "RECODE x (1 = 5) INTO a.")$a, c(5, 0, 0, 0, 0, 0))
+    expect_identical(rcdOne(rcdOne(dtaInp, "RECODE x (ELSE = 0) INTO a."), "RECODE x (1 = 5) INTO a.")$a, c(5, 0, 0, 0, 0, 0))
 
     expect_identical(rcdOne(dtaInp, "RECODE s ('a' = 'A') ('b','c' = 'B').")$s, c("A", "B", "B", "A", "z", NA))
     expect_identical(rcdOne(dtaInp, "RECODE s (\"a\" = \"A\").")$s, c("A", "b", "c", "A", "z", NA))
     # strings into numbers needs INTO
-    expect_equal(rcdOne(dtaInp, "RECODE s ('a' = 1) ('b' = 2) (ELSE = 0) INTO n.")$n, c(1, 2, 0, 1, 0, 0))
-    expect_identical(rcdOne(dtaInp, "RECODE x (1 THRU 2 = 'low') (ELSE = 'high') INTO t.")$t, c("low", "low", "high", "high", "high", "high"))
-    expect_identical(rcdOne(dtaInp, "RECODE s (ELSE = COPY) (SYSMIS = 'none') INTO t.")$t, c("a", "b", "c", "a", "z", NA))
-    expect_identical(rcdOne(dtaInp, "RECODE s (SYSMIS = 'none') (ELSE = COPY) INTO t.")$t, c("a", "b", "c", "a", "z", "none"))
+    expect_identical(rcdOne(dtaInp, "RECODE s ('a' = 1) ('b' = 2) (ELSE = 0) INTO n.")$n, c(1, 2, 0, 1, 0, 0))
+    expect_identical(rcdOne(dtaInp, "RECODE x (1 THRU 2 = 'low') (ELSE = 'high') INTO t.")$t,
+                     c("low", "low", "high", "high", "high", "high"))
+    expect_identical(rcdOne(dtaInp, "RECODE s (ELSE = COPY) (SYSMIS = 'none') INTO t.")$t,
+                     c("a", "b", "c", "a", "z", NA))
+    expect_identical(rcdOne(dtaInp, "RECODE s (SYSMIS = 'none') (ELSE = COPY) INTO t.")$t,
+                     c("a", "b", "c", "a", "z", "none"))
     # factors: numeric levels are treated as numbers, other levels as strings
     dtaFct <- data.frame(f = factor(c("1", "2", "3")), g = factor(c("u", "v", "u")))
-    expect_equal(rcdOne(dtaFct, "RECODE f (1 = 10).")$f, c(10, 2, 3))
+    expect_identical(rcdOne(dtaFct, "RECODE f (1 = 10).")$f, c(10, 2, 3))
     expect_identical(rcdOne(dtaFct, "RECODE g ('u' = 'U').")$g, c("U", "v", "U"))
 
     # the same specification applied to several variables (in place or INTO)
-    expect_equal(rcdOne(dtaInp, "RECODE w x y (1 = 9).")[, c("w", "x", "y")],
-                 data.frame(w = rep(9, 6), x = c(9, 2, 3, 4, 5, NA), y = c(6, 5, 4, 3, 2, 9)))
+    expect_identical(rcdOne(dtaInp, "RECODE w x y (1 = 9).")[, c("w", "x", "y")],
+                     data.frame(w = rep(9, 6), x = c(9, 2, 3, 4, 5, NA), y = c(6, 5, 4, 3, 2, 9)))
     df4Chk <- rcdOne(dtaInp, "RECODE w x y (1 = 9) (ELSE = 0) INTO w2 x2 y2.")
-    expect_equal(df4Chk[ c("w2", "x2", "y2")], data.frame(w2 = rep(9, 6), x2 = c(9, 0, 0, 0, 0, 0), y2 = c(0, 0, 0, 0, 0, 9)))
-    expect_equal(rcdOne(dtaInp, "RECODE w TO z (1 = 9).")[, -5],
-                 data.frame(w = rep(9, 6), x = c(9, 2, 3, 4, 5, NA), y = c(6, 5, 4, 3, 2, 9), z = c(9, 2, 3, 4, 5, 6)))
+    expect_identical(df4Chk[, c("w2", "x2", "y2")],
+                     data.frame(w2 = rep(9, 6), x2 = c(9, 0, 0, 0, 0, 0), y2 = c(0, 0, 0, 0, 0, 9)))
+    expect_identical(rcdOne(dtaInp, "RECODE w TO z (1 = 9).")[, -5],
+                     data.frame(w = rep(9, 6), x = c(9, 2, 3, 4, 5, NA), y = c(6, 5, 4, 3, 2, 9), z = c(9, 2, 3, 4, 5, 6)))
     # several variable lists separated by "/"
     df4Chk <- rcdOne(dtaInp, "RECODE x (1 = 100) / s ('a' = 'Z').")
-    expect_equal(df4Chk$x, c(100, 2, 3, 4, 5, NA))
+    expect_identical(df4Chk$x, c(100, 2, 3, 4, 5, NA))
     expect_identical(df4Chk$s, c("Z", "b", "c", "Z", "z", NA))
     # case-insensitive variable names
-    expect_equal(rcdOne(dtaInp, "RECODE X (1 = 10).")$x, c(10, 2, 3, 4, 5, NA))
+    expect_identical(rcdOne(dtaInp, "RECODE X (1 = 10).")$x, c(10, 2, 3, 4, 5, NA))
     # conditions: logical vector or expression, missing values count as FALSE
-    expect_equal(rcdOne(dtaInp, "RECODE x (1 THRU 5 = 0)", selRow = cndSel(dtaInp, "x > 3"))$x, c(1, 2, 3, 0, 0, NA))
-    expect_equal(rcdOne(dtaInp, "RECODE x (1 THRU 5 = 0)", selRow = dtaInp$x > 3)$x, c(1, 2, 3, 0, 0, NA))
-    expect_equal(rcdOne(dtaInp, "RECODE x (1 THRU 5 = 0) INTO a", selRow = cndSel(dtaInp, "x > 3"))$a, c(NA, NA, NA, 0, 0, NA))
-    expect_equal(rcdOne(dtaInp, "RECODE x (1 THRU 5 = 0) INTO a", selRow = cndSel(dtaInp, "s = 'a'"))$a, c(0, NA, NA, 0, NA, NA))
+    expect_identical(rcdOne(dtaInp, "RECODE x (1 THRU 5 = 0)", selRow = cndSel(dtaInp, "x > 3"))$x, c(1, 2, 3, 0, 0, NA))
+    expect_identical(rcdOne(dtaInp, "RECODE x (1 THRU 5 = 0)", selRow = dtaInp$x > 3)$x, c(1, 2, 3, 0, 0, NA))
+    expect_identical(rcdOne(dtaInp, "RECODE x (1 THRU 5 = 0) INTO a", selRow = cndSel(dtaInp, "x > 3"))$a,
+                     c(NA, NA, NA, 0, 0, NA))
+    expect_identical(rcdOne(dtaInp, "RECODE x (1 THRU 5 = 0) INTO a", selRow = cndSel(dtaInp, "s = 'a'"))$a,
+                     c(0, NA, NA, 0, NA, NA))
 
     expect_identical(scnTop("a / b (1/2) / 'c/d'", "/"), c("a", "b (1/2)", "'c/d'"))
     expect_identical(scnTop("1 = 2", "="), c("1", "2"))

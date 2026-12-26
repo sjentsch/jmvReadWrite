@@ -37,7 +37,7 @@
 <div class="section level3">
 <h3 id="enhancements-and-bug-fixes-0-5-0">Enhancements and bug fixes:<a class="anchor" aria-label="anchor" href="#enhancements-and-bug-fixes-0-5-0"></a></h3>
 <ul><li>
-<code>compute_omv</code>: calculate variables using the syntax of the SPSS-command <code>COMPUTE</code> or of jamovi formulas (the expression is parsed and evaluated column-wise; only known functions are executed); optional condition (<code>crrCnd</code>) restricts the calculation to certain rows</li>
+<code>compute_omv</code>: calculate variables using the syntax of the SPSS-command <code>COMPUTE</code> or jamovi functions (SPSS-functions are replaced by jamovi functions where this gives the same result, otherwise a Data variable is created and the result is calculated); the expression(s) are parsed and evaluated column-wise</li>
 <li>
 <code>recode_omv</code>: recode variables using the syntax of the SPSS-command <code>RECODE</code> (value lists, <code>THRU</code>, <code>LO</code> / <code>HI</code>, <code>ELSE</code>, <code>SYSMIS</code>, <code>MISSING</code>, <code>COPY</code>, <code>INTO</code>, several variables / variable lists); optional condition (<code>crrCnd</code>)</li>
 <li>

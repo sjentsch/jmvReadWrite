@@ -18,7 +18,7 @@ test_that("calculate_vars_omv works", {
     expect_identical(calculate_vars_omv(dtaInp, crrSyn = c("DO IF (v > 4).", "RECODE v (5 = 50).", "END IF."))$v, c(1, 50, 10, NA))
     df4Chk <- calculate_vars_omv(dtaInp, crrSyn = c("DO IF (v > 4).", "RECODE v (LO THRU 7 = 1) (ELSE = 2) INTO k.", "END IF."))
     expect_identical(df4Chk$k, c(NA, 1, 2, NA))
-    expect_identical(calculate_vars_omv(dtaInp, crrSyn = "IF (v > 4) w = v * 2.")$w, c(NA, 10, 20, NA))
+    expect_identical(as.numeric(calculate_vars_omv(dtaInp, crrSyn = "IF (v > 4) w = v * 2.")$w), c(NA, 10, 20, NA))
     expect_identical(calculate_vars_omv(dtaInp, crrSyn = c("DO IF (v > 4).", "IF (v < 8) w = 1.", "END IF."))$w, c(NA, 1, NA, NA))
     expect_identical(as.numeric(calculate_vars_omv(dtaInp, crrSyn = "* a comment that isn't a command.\nCOMPUTE w = v + 1.\nEXECUTE.")$w),
                      c(2, 6, 11, NA))

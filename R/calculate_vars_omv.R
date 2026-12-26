@@ -100,8 +100,10 @@ calculate_vars_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, psvAnl
             dtaFrm <- rcdOne(dtaFrm, crrStm$cmd, crrSel)
         } else if (crrStm$knd == "IF") {
             # IF (condition) target = expression: this is a COMPUTE restricted to the rows fulfilling the condition
+            # (outside of DO IF, a new variable is stored as the formula IF(condition, expression))
             ifStm  <- ifSpl(crrStm$cmd)
-            dtaFrm <- cmpOne(dtaFrm, ifStm$cmd, crrSel & cndSel(dtaFrm, ifStm$cnd))
+            cndFor <- if (length(crrStk) == 0) cndFml(dtaFrm, sub("^\\((.*)\\)$", "\\1", trimws(ifStm$cnd))) else NULL
+            dtaFrm <- cmpOne(dtaFrm, ifStm$cmd, crrSel & cndSel(dtaFrm, ifStm$cnd), cndFor)
         }
         # knd == "IGNORE" (EXECUTE, COMMENT): nothing to do
     }

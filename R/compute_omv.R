@@ -30,9 +30,22 @@
 #' * If all functions that are used in a command are available in jamovi, the variable is created as a "Computed
 #'   variable" and the formula is stored (using the jamovi-syntax) in the output file. Otherwise, the values are
 #'   calculated (and stored) but the variable is a normal data variable.
+#' * The formula is written in the syntax of jamovi (`and`, `or`, `not`, `%` for modulo, `//` for integer division,
+#'   `b ^ 2`), which is also accepted in the input. SPSS-functions are replaced by jamovi-functions (if the result is the
+#'   same): `RANGE(x, 5, 6)` by `IF(x >= 5 and x <= 6, 1, 0)`, `ANY(x, 1, 2)` by `IF(x == 1 or x == 2, 1, 0)`,
+#'   `MISSING(x)` / `SYSMIS(x)` by `IFMISS(x, 1, 0)`, `NVALID` by `COUNT`, `NMISS` by the number of variables minus
+#'   `COUNT`, `MOD` by `%`, `TRUNC` by `INT`, `RND` by `INT` and `IF`, `CONCAT` by `+`, `MEDIAN` by `MED`, `CFVAR` by
+#'   `STDEV / MEAN`, `MEAN.n` / `SUM.n` by `MEAN` / `SUM` with `min_valid = n`, `LG10` by `LOG10`, `SD` by `STDEV`,
+#'   `VARIANCE` by `VAR`, `LAG` by `OFFSET`, `NUMBER` / `STRING` (without format) by `VALUE` / `TEXT`, and the random
+#'   number functions (e.g., `RV.NORMAL`) by `NORM`, `UNIF`, `GAMMA`, and `BETA`. Functions without an equivalent in
+#'   jamovi (e.g., `SD.n`, `MIN.n`, `LOWER`, `SUBSTR`, `CDF.NORMAL`) are calculated, but the variable is a normal data
+#'   variable. A new variable that is calculated for certain rows (`crrCnd`, or `IF`) is stored as formula
+#'   `IF(condition, expression)`.
 #' * Only functions from a fixed list (the jamovi- and SPSS-functions that are implemented) and the usual arithmetic,
 #'   relational and logical operators are executed; arbitrary R code is not evaluated. SPSS-functions that are not
-#'   implemented (e.g., date and time functions, or some distributions) throw an error.
+#'   implemented (e.g., SPSS date and time functions, or some distributions) throw an error. The jamovi-functions
+#'   (including `DATE`, `DATEVALUE`, `COUNT`, `MED`, `VMAD`, and `VMADR`) are implemented to give the same results as
+#'   in jamovi; `VBOXCOXLAMBDA` (and `BOXCOX` without lambda) is only numerically close to jamovi's (Python) result.
 #' * `crrCnd` restricts the calculation to the rows for which the condition is `TRUE` (equivalent to `DO IF` or `IF`
 #'   in SPSS). In the other rows, the existing values of the variable are retained (or it is missing, if the variable
 #'   is new). Rows for which the condition cannot be evaluated (i.e., `NA`) are treated as if the condition was
@@ -81,7 +94,8 @@ compute_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, crrCnd = NULL
 
     # run the calculations (one or several commands), the condition is evaluated once (before the first command is executed)
     selRow <- cndSel(dtaFrm, crrCnd)
-    for (crrCmp in crrSyn) dtaFrm <- cmpOne(dtaFrm, crrCmp, selRow)
+    cndFor <- cndFml(dtaFrm, crrCnd)
+    for (crrCmp in crrSyn) dtaFrm <- cmpOne(dtaFrm, crrCmp, selRow, cndFor)
 
     # rtnDta in globals.R (unified function to either write the data frame or return it)
     rtnDta(dtaFrm = dtaFrm, fleOut = fleOut, psvAnl = psvAnl, dtaInp = dtaInp, ...)
@@ -89,7 +103,7 @@ compute_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, crrCnd = NULL
 
 # =================================================================================================
 # the main workhorse function: cmpOne (compute commands one-by-one)
-cmpOne <- function(dtaFrm = NULL, crrCmp = "", selRow = NULL) {
+cmpOne <- function(dtaFrm = NULL, crrCmp = "", selRow = NULL, cndFor = NULL) {
     nRow <- nrow(dtaFrm)
     varAll <- names(dtaFrm)
     if (is.null(selRow)) selRow <- rep(TRUE, nRow)
@@ -114,24 +128,42 @@ cmpOne <- function(dtaFrm = NULL, crrCmp = "", selRow = NULL) {
     # SPSS variable names are not case-sensitive: use the spelling of an already existing variable
     if (any(tolower(varAll) == tolower(tgtNme))) tgtNme <- varAll[tolower(varAll) == tolower(tgtNme)][1]
 
-    if (all(selRow)) {
+    if (all(selRow) && is.null(cndFor)) {
         # if the command contains only functions that are available in jamovi, assign the required attributes
         # to mark the variable as "Computed variable"
-        if (prsExp$jmv) {
-            attr(crrVal, "columnType")     <- "Computed"
-            attr(crrVal, "formula")        <- paste(deparse(prsExp$exp, width.cutoff = 500L), collapse = " ")
-            attr(crrVal, "formulaMessage") <- ""
-        }
-        dtaFrm[[tgtNme]] <- crrVal
+        dtaFrm[[tgtNme]] <- cmpAtt(crrVal, prsExp$fml)
     } else {
         # conditional calculation: rows that are not selected keep their values (or are missing in new variables);
-        # since a formula can't contain the condition, the variable is a normal data column
         oldVal <- if (tgtNme %in% varAll) cnvInp(dtaFrm[[tgtNme]]) else rep(NA, nRow)
         oldVal[selRow] <- crrVal[selRow]
+        # a new variable can be stored as formula IF(condition, expression) (the value is missing if the condition is
+        # not fulfilled); for an existing variable this would be a circular reference, so it is a normal data column
+        if (!(tgtNme %in% varAll) && !is.null(cndFor) && !is.null(prsExp$fml)) {
+            oldVal <- cmpAtt(oldVal, paste0("IF(", cndFor, ", ", prsExp$fml, ")"))
+        }
         dtaFrm[[tgtNme]] <- oldVal
     }
 
     dtaFrm
+}
+
+# mark a column as "Computed variable" (if a formula is available): assign the attributes that jamovi requires
+cmpAtt <- function(crrVal = NULL, crrFml = NULL) {
+    if (!is.null(crrFml)) {
+        attr(crrVal, "columnType")     <- "Computed"
+        attr(crrVal, "formula")        <- crrFml
+        attr(crrVal, "formulaMessage") <- ""
+    }
+
+    crrVal
+}
+
+# the condition (given as character) as jamovi-formula (NULL if there is no condition or it can't be expressed in jamovi)
+cndFml <- function(dtaFrm = NULL, crrCnd = NULL) {
+    if (!is.character(crrCnd) || length(crrCnd) != 1) return(NULL)
+    prsCnd <- cmpPrs(trimws(crrCnd), TRUE, names(dtaFrm), cmpFcn(nrow(dtaFrm)), crrCnd)
+
+    prsCnd$fml
 }
 
 # split a command into the type of syntax, the target variable, and the expression: SPSS-syntax if the command
@@ -160,7 +192,7 @@ opsVld <- c("+", "-", "*", "/", "^", "(", "!", "&", "|", "==", "!=", "<", ">", "
 
 # SPSS (and some jamovi-) function names that are translated to the name of a jamovi-function or to the name of a
 # function implemented here; to: the new name, pre: arguments added in front, keep: max. number of arguments to keep
-fcnAls <- list(LG10  = list(to = "LOG10"), SD = list(to = "STDEV"), VARIANCE = list(to = "VAR"), SCALE = list(to = "Z"),
+fcnAls <- list(LG10  = list(to = "LOG10"), SD = list(to = "STDEV"), VARIANCE = list(to = "VAR"),
                LAG = list(to = "OFFSET"), NTRIM = list(to = "RTRIM"), STRING = list(to = "TEXT", keep = 1),
                NUMBER = list(to = "VALUE", keep = 1), INDEX = list(to = "CHAR.INDEX"), RINDEX = list(to = "CHAR.RINDEX"),
                LENGTH = list(to = "CHAR.LENGTH"), LPAD  = list(to = "CHAR.LPAD"), RPAD = list(to = "CHAR.RPAD"),
@@ -175,15 +207,20 @@ fcnIgM <- c("MEAN", "SUM", "STDEV", "VAR", "MIN", "MAX", "MEDIAN", "CFVAR")
 jmvFcn <- function() {
     fcnNme <- c("ABS", "ABSIQR", "ABSZ", "BETA", "BOXCOX", "CEILING", "CONTAINS", "COUNT", "DATE", "DATEVALUE", "EXP",
                 "FILTER", "FLOOR", "GAMMA", "HLOOKUP", "IF", "IFMISS", "INT", "IQR", "LN", "LOG10", "MATCH", "MAX",
-                "MAXABSIQR", "MAXABSZ", "MEAN", "MIN", "NORM", "NOT", "OFFSET", "RANK", "ROUND", "ROW", "SAMPLE",
-                "SCALE", "SPLIT", "SQRT", "STDEV", "SUM", "TEXT", "UNIF", "VALUE", "VAR", "VMAD", "VMADR", "VMAX",
-                "VMEAN", "VMED", "VMIN", "VMODE", "VN", "VROWS", "VSE", "VSTDEV", "VSUM", "VVAR", "Z")
+                "MAXABSIQR", "MAXABSZ", "MEAN", "MED", "MIN", "NORM", "NOT", "OFFSET", "RANK", "ROUND", "ROW", "SAMPLE",
+                "SCALE", "SPLIT", "SQRT", "STDEV", "SUM", "TEXT", "UNIF", "VALUE", "VAR", "VBOXCOXLAMBDA", "VMAD",
+                "VMADR", "VMAX", "VMEAN", "VMED", "VMIN", "VMODE", "VN", "VROWS", "VSE", "VSTDEV", "VSUM", "VVAR", "Z")
 
+    # the named arguments (in jamovi: either keyword-only arguments or group_by, which is also the 2nd positional
+    # argument of the column-wise functions); min_valid is only available for MEAN, MED, and SUM (STDEV and VAR only
+    # have ignore_missing), MAX and MIN have neither; CONTAINS has in2 ... in9
     fcnLst <- rep(list(character(0)), length(fcnNme))
     names(fcnLst) <- fcnNme
-    fcnLst[c("MEAN", "SUM")]  <- list(c("ignore_missing", "min_valid"))
-    fcnLst[c("STDEV", "VAR")] <- list("ignore_missing")
-    fcnLst[c("ABSZ", "MAXABSZ", "Z", "VMAX", "VMEAN", "VMED", "VMIN", "VMODE", "VN", "VROWS", "VSE", "VSTDEV", "VSUM", "VVAR")] <- list("group_by")
+    fcnLst[c("MEAN", "MED", "SUM")] <- list(c("ignore_missing", "min_valid"))
+    fcnLst[c("STDEV", "VAR", "HLOOKUP")] <- list("ignore_missing")
+    fcnLst[c("ABSZ", "MAXABSZ", "SCALE", "Z", "VBOXCOXLAMBDA", "VMAD", "VMADR", "VMAX", "VMEAN", "VMED", "VMIN", "VMODE",
+             "VN", "VROWS", "VSE", "VSTDEV", "VSUM", "VVAR")] <- list("group_by")
+    fcnLst[["CONTAINS"]] <- paste0("in", seq(2, 9))
     fcnLst[["SAMPLE"]] <- "otherwise"
     fcnLst[["SPLIT"]]  <- c("sep", "piece")
 
@@ -223,7 +260,16 @@ expTO <- function(crrStr = "", varAll = NULL) {
 
 # translate the SPSS-operators into R-operators (only applied to the parts of the expression outside of quotes)
 cmpPcs <- function(crrStr = "", isSPS = FALSE, varAll = NULL) {
-    if (!isSPS) return(crrStr)
+    if (!isSPS) {
+        # jamovi-syntax is Python-like: and, or, not, % (modulo), and // (integer division) are translated to R-operators
+        for (opr in list(c("and", "&"), c("or", "|"), c("not", "!"))) {
+            crrStr <- gsub(paste0("(?<![A-Za-z0-9_.])", opr[1], "(?![A-Za-z0-9_.])"), opr[2], crrStr, perl = TRUE)
+        }
+        crrStr <- gsub("//", "%/%", crrStr, fixed = TRUE)
+        crrStr <- gsub("(?<![%/])%(?![%/])", "%%", crrStr, perl = TRUE)
+
+        return(crrStr)
+    }
     crrStr <- gsub("\\$SYSMIS",  "NA",    crrStr, ignore.case = TRUE)
     crrStr <- gsub("\\$CASENUM", "ROW()", crrStr, ignore.case = TRUE)
     crrStr <- expTO(crrStr, varAll)
@@ -255,41 +301,58 @@ cmpPrs <- function(crrStr = "", isSPS = FALSE, varAll = NULL, fcnEnv = NULL, crr
     fcnInf$jmv <- TRUE
     nrmExp <- cmpNrm(prsExp[[1]], isSPS, varAll, fcnEnv, fcnInf, crrCmp)
 
-    list(exp = nrmExp, jmv = fcnInf$jmv)
+    # translate the expression into an expression that only contains jamovi-functions (if possible) and write it as
+    # jamovi-formula
+    cnvInf     <- new.env()
+    cnvInf$ok  <- fcnInf$jmv
+    cnvInf$lst <- jmvFcn()
+    jmvExp     <- jmvCnv(nrmExp, cnvInf)
+
+    list(exp = nrmExp, jmv = cnvInf$ok, fml = if (cnvInf$ok) jmvDps(jmvExp) else NULL)
 }
 
 cmpNrm <- function(crrExp = NULL, isSPS = FALSE, varAll = NULL, fcnEnv = NULL, fcnInf = NULL, crrCmp = "") {
     if (is.call(crrExp)) {
         if (!is.symbol(crrExp[[1]])) stop(sprintf("Only named functions can be called in expressions:\n \"%s\"\n\n", crrCmp))
         fcnNme <- as.character(crrExp[[1]])
-        crrArg <- lapply(as.list(crrExp)[-1], cmpNrm, isSPS = isSPS, varAll = varAll, fcnEnv = fcnEnv, fcnInf = fcnInf, crrCmp = crrCmp)
+        crrArg <- as.list(crrExp)[-1]
+        nrmArg <- function(crrLst) lapply(crrLst, cmpNrm, isSPS = isSPS, varAll = varAll, fcnEnv = fcnEnv, fcnInf = fcnInf, crrCmp = crrCmp)
         # operators are kept (but their arguments have been checked)
-        if (fcnNme %in% opsVld) return(as.call(c(list(crrExp[[1]]), crrArg)))
+        if (fcnNme %in% opsVld) return(as.call(c(list(crrExp[[1]]), nrmArg(crrArg))))
 
         # functions: translate names (e.g., MEAN.3 -> MEAN, LG10 -> LOG10), arguments, and check that the function exists
         fcnUpp <- toupper(fcnNme)
         mnVld  <- NULL
         if (grepl("^(MEAN|SUM|SD|VARIANCE|VAR|MIN|MAX|MEDIAN|CFVAR)\\.[0-9]+$", fcnUpp)) {
-            mnVld  <- as.integer(sub("^.*\\.", "", fcnUpp))
+            # numeric (not integer), as jamovi doesn't accept integer constants (e.g., 2L) in formulas
+            mnVld  <- as.numeric(sub("^.*\\.", "", fcnUpp))
             fcnUpp <- sub("\\.[0-9]+$", "", fcnUpp)
         }
+        # SPSS: STRING(x, format) and NUMBER(x, format): the (not evaluated) format is dropped, but then the result
+        # can differ from TEXT(x) / VALUE(x) in jamovi, so that the formula can't be stored
+        if (isSPS && fcnUpp %in% c("STRING", "NUMBER") && length(crrArg) > 1) {
+            crrArg <- crrArg[1]
+            fcnInf$jmv <- FALSE
+        }
+        crrArg <- nrmArg(crrArg)
         # SPSS: VALUE(variable) returns the value of the variable (ignoring user-defined missing values)
         if (isSPS && fcnUpp == "VALUE") return(crrArg[[1]])
+        if (fcnUpp == "LAG" && length(crrArg) == 1) crrArg <- c(crrArg, list(1))
         if (!is.null(fcnAls[[fcnUpp]])) {
             fcnDfn <- fcnAls[[fcnUpp]]
             fcnUpp <- fcnDfn$to
             if (!is.null(fcnDfn$keep) && length(crrArg) > fcnDfn$keep) crrArg <- crrArg[seq_len(fcnDfn$keep)]
             if (!is.null(fcnDfn$pre)) crrArg <- c(fcnDfn$pre, crrArg)
         }
+        # MEAN.n etc. require n valid values: min_valid also implies that missing values are ignored
+        # (so that ignore_missing isn't added in addition)
         if (!is.null(mnVld)) crrArg <- c(crrArg, list(min_valid = mnVld))
-        if (isSPS && fcnUpp %in% fcnIgM && !("ignore_missing" %in% names(crrArg))) crrArg <- c(crrArg, list(ignore_missing = 1))
+        if (isSPS && fcnUpp %in% fcnIgM && is.null(mnVld) && !("ignore_missing" %in% names(crrArg))) {
+            crrArg <- c(crrArg, list(ignore_missing = 1))
+        }
         if (!exists(fcnUpp, envir = fcnEnv, inherits = FALSE)) {
             stop(sprintf("The function \"%s\" is unknown or not implemented:\n \"%s\"\n\n", fcnNme, crrCmp))
         }
-        # the expression can only be stored as jamovi-formula if the function and the named arguments exist in jamovi
-        jmvLst <- jmvFcn()
-        argNme <- names(crrArg)[nzchar(names(crrArg))]
-        if (!(fcnUpp %in% names(jmvLst)) || !all(argNme %in% jmvLst[[fcnUpp]])) fcnInf$jmv <- FALSE
 
         as.call(c(list(as.symbol(fcnUpp)), crrArg))
     } else if (is.symbol(crrExp)) {
@@ -307,6 +370,130 @@ cmpNrm <- function(crrExp = NULL, isSPS = FALSE, varAll = NULL, fcnEnv = NULL, f
     }
 }
 
+# =================================================================================================
+# jamovi-formulas: SPSS-functions that don't exist in jamovi are replaced by jamovi-functions (e.g., RANGE(x, 5, 6)
+# by IF(x >= 5 and x <= 6, 1, 0), MISSING(x) by IFMISS(x, 1, 0)) where this is possible without changing the result,
+# and the expression is written in the syntax of the jamovi-formulas (and, or, not, %, ^ with spaces; see jmvDps).
+# cnvInf is an environment: ok - whether the expression can be stored as formula (it is set to FALSE if there is a
+# function or argument that doesn't exist in jamovi), lst - the result of jmvFcn
+jmvCnv <- function(crrExp = NULL, cnvInf = NULL) {
+    if (!is.call(crrExp)) return(crrExp)
+    fcnNme <- as.character(crrExp[[1]])
+    crrArg <- lapply(as.list(crrExp)[-1], jmvCnv, cnvInf = cnvInf)
+    if (fcnNme %in% opsVld) return(as.call(c(list(crrExp[[1]]), crrArg)))
+
+    nArg   <- length(crrArg)
+    argNme <- if (is.null(names(crrArg))) rep("", nArg) else names(crrArg)
+    mkCll  <- function(nmeFcn, ...) as.call(c(list(as.symbol(nmeFcn)), list(...)))
+    # combine several terms with a logical operator (e.g., a | b | c)
+    cmbOpr <- function(oprNme, trmLst) Reduce(function(x, y) mkCll(oprNme, x, y), trmLst)
+    # not all of the (unnamed) arguments may be named arguments
+    allPos <- all(!nzchar(argNme))
+    vldNum <- function(crrVal) is.numeric(crrVal) && length(crrVal) == 1 && !is.na(crrVal)
+
+    if        (allPos && fcnNme == "MOD" && nArg == 2) {
+        # MOD is written as % (the sign of the result is the sign of the divisor, as in R and jamovi)
+        mkCll("%%", crrArg[[1]], crrArg[[2]])
+    } else if (allPos && fcnNme == "TRUNC" && nArg == 1) {
+        mkCll("INT", crrArg[[1]])
+    } else if (allPos && fcnNme == "RND" && nArg %in% c(1, 2)) {
+        # SPSS rounds half away from zero (jamovi: ROUND rounds half to even)
+        rndHlf <- mkCll("IF", mkCll("<", crrArg[[1]], 0), -0.5, 0.5)
+        if (nArg == 1 || identical(crrArg[[2]], 1)) {
+            mkCll("INT", mkCll("+", crrArg[[1]], rndHlf))
+        } else {
+            mkCll("*", mkCll("INT", mkCll("+", mkCll("/", crrArg[[1]], crrArg[[2]]), rndHlf)), crrArg[[2]])
+        }
+    } else if (allPos && fcnNme == "NVALID" && nArg >= 1) {
+        as.call(c(list(as.symbol("COUNT")), crrArg))
+    } else if (allPos && fcnNme == "NMISS" && nArg >= 1) {
+        mkCll("-", as.numeric(nArg), as.call(c(list(as.symbol("COUNT")), crrArg)))
+    } else if (allPos && fcnNme %in% c("MISSING", "SYSMIS") && nArg == 1) {
+        mkCll("IFMISS", crrArg[[1]], 1, 0)
+    } else if (allPos && fcnNme == "RANGE" && nArg >= 3 && nArg %% 2 == 1) {
+        mkCll("IF", cmbOpr("|", lapply(seq_len((nArg - 1) / 2), function(i) {
+            mkCll("&", mkCll(">=", crrArg[[1]], crrArg[[2 * i]]), mkCll("<=", crrArg[[1]], crrArg[[2 * i + 1]]))
+        })), 1, 0)
+    } else if (allPos && fcnNme == "ANY" && nArg >= 2) {
+        mkCll("IF", cmbOpr("|", lapply(crrArg[-1], function(crrVal) mkCll("==", crrArg[[1]], crrVal))), 1, 0)
+    } else if (allPos && fcnNme == "CONCAT" && nArg >= 1) {
+        # text can be concatenated with + in jamovi (missing values are treated as empty text)
+        cmbOpr("+", crrArg)
+    } else if (fcnNme == "CFVAR" && !("min_valid" %in% argNme)) {
+        mkCll("/", as.call(c(list(as.symbol("STDEV")), crrArg)), as.call(c(list(as.symbol("MEAN")), crrArg)))
+    } else {
+        if (fcnNme == "MEDIAN") fcnNme <- "MED"
+        # jamovi: MIN and MAX always ignore missing values (and have no arguments for it); if min_valid is given
+        # (> 0), ignore_missing is redundant (and only one of them is permitted)
+        mnVld <- crrArg[["min_valid"]]
+        if (fcnNme %in% c("MIN", "MAX")) {
+            crrArg <- crrArg[argNme != "ignore_missing"]
+        } else if (fcnNme %in% c("MEAN", "MED", "SUM") && vldNum(mnVld) && mnVld > 0) {
+            crrArg <- crrArg[argNme != "ignore_missing"]
+        }
+        # the expression can only be stored as formula if the function and the named arguments exist in jamovi
+        if (!(fcnNme %in% names(cnvInf$lst)) || !all(names(crrArg)[nzchar(names(crrArg))] %in% cnvInf$lst[[fcnNme]])) {
+            cnvInf$ok <- FALSE
+        }
+
+        as.call(c(list(as.symbol(fcnNme)), crrArg))
+    }
+}
+
+# the operators of jamovi-formulas (the precedence is the one of Python) for the operators of the expressions
+opsTxt <- c("|" = "or", "&" = "and", "!" = "not ", "==" = "==", "!=" = "!=", "<" = "<", ">" = ">", "<=" = "<=",
+            ">=" = ">=", "+" = "+", "-" = "-", "*" = "*", "/" = "/", "%%" = "%", "%/%" = "//", "^" = "^")
+opsPrc <- c("|" = 1, "&" = 2, "!" = 3, "==" = 4, "!=" = 4, "<" = 4, ">" = 4, "<=" = 4, ">=" = 4, "+" = 6, "-" = 6,
+            "*" = 7, "/" = 7, "%%" = 7, "%/%" = 7, "^" = 9)
+
+# precedence of an expression: 10 for variables, constants, and function calls (and expressions in parentheses),
+# 8 for the unary minus / plus
+jmvPrc <- function(crrExp = NULL) {
+    crrPrc <- 10
+    if (is.call(crrExp) && is.symbol(crrExp[[1]]) && as.character(crrExp[[1]]) %in% names(opsPrc)) {
+        crrPrc <- if (length(crrExp) == 2 && as.character(crrExp[[1]]) %in% c("-", "+")) 8 else opsPrc[[as.character(crrExp[[1]])]]
+    }
+
+    crrPrc
+}
+
+# write an expression in the syntax of jamovi-formulas: other than deparse, this (a) uses and, or, not, %, and //
+# instead of &, |, !, %%, and %/%, (b) puts spaces around all binary operators (b ^ 2), (c) writes integers without
+# an "L" (e.g., min_valid = 2), and (d) sets parentheses where they are required by the precedence in Python (that
+# differs from the one in R, e.g., for %%)
+jmvDps <- function(crrExp = NULL) {
+    if (is.call(crrExp)) {
+        fcnNme <- as.character(crrExp[[1]])
+        crrArg <- as.list(crrExp)[-1]
+        if (fcnNme == "(") return(paste0("(", jmvDps(crrArg[[1]]), ")"))
+        if (fcnNme %in% names(opsTxt)) {
+            oprPrc <- jmvPrc(crrExp)
+            # a term is set in parentheses if its precedence is lower than the one of the operator, or if it is the
+            # same and the operator is not associative on that side (comparisons: never chained; ^: from the right)
+            wrpTrm <- function(crrTrm, isRgt) {
+                trmPrc <- jmvPrc(crrTrm)
+                trmTxt <- jmvDps(crrTrm)
+                if (trmPrc < oprPrc || (trmPrc == oprPrc && (oprPrc == 4 || isRgt != (fcnNme == "^")))) paste0("(", trmTxt, ")") else trmTxt
+            }
+            if (length(crrArg) == 1) {
+                return(paste0(opsTxt[[fcnNme]], wrpTrm(crrArg[[1]], TRUE)))
+            }
+            return(paste(wrpTrm(crrArg[[1]], FALSE), opsTxt[[fcnNme]], wrpTrm(crrArg[[2]], TRUE)))
+        }
+        argTxt <- vapply(seq_along(crrArg), function(i) {
+            crrNme <- names(crrArg)[i]
+            paste0(if (!is.null(crrNme) && nzchar(crrNme)) paste0(crrNme, " = ") else "", jmvDps(crrArg[[i]]))
+        }, character(1))
+
+        return(paste0(fcnNme, "(", paste(argTxt, collapse = ", "), ")"))
+    }
+    if (is.symbol(crrExp))   return(paste(deparse(crrExp, backtick = TRUE), collapse = ""))
+    if (is.logical(crrExp) && !is.na(crrExp)) return(if (crrExp) "1" else "0")
+    if (is.integer(crrExp))  return(as.character(crrExp))
+
+    paste(deparse(crrExp, width.cutoff = 500L), collapse = "")
+}
+
 # convert a data column for calculations: factors become numeric (if all levels are numbers) or character,
 # and all attributes (e.g., jamovi-attributes) are removed
 cnvInp <- function(crrCol = NULL) {
@@ -318,6 +505,9 @@ cnvInp <- function(crrCol = NULL) {
             crrCol <- as.character(crrCol)
         }
     }
+    # dates are converted to text (as they are stored in jamovi), so that DATEVALUE() can be applied
+    if (inherits(crrCol, "Date"))    crrCol <- format(crrCol, "%Y-%m-%d")
+    if (inherits(crrCol, "POSIXct")) crrCol <- format(crrCol, "%Y-%m-%d %H:%M:%S")
     attributes(crrCol) <- NULL
 
     crrCol
@@ -347,20 +537,18 @@ cmpFcn <- function(nRow = 1L) {
     # ---------------------------------------------------------------------------------------------
     # helper functions
     # row-wise statistics: FUN is applied to the values of the variables (vlsLst) in each row; if ignMis is TRUE
-    # (or minVld > 0) missing values are removed before, and the result is missing if there are less than
-    # minVld (or: 1) valid values
-    rowFcn <- function(FUN, vlsLst, ignMis = 0, minVld = 0) {
+    # (or minVld > 0) missing values are removed before; the result is missing if there are less than minVld valid
+    # values, and empVal if no values are left (sums: 0; for all other statistics, there is no result)
+    rowFcn <- function(FUN, vlsLst, ignMis = 0, minVld = 0, empVal = NA) {
         vlsMtx <- do.call(cbind, vlsLst)
-        ignMis <- isTRUE(as.logical(ignMis)) || minVld > 0
-        vldCnt <- rowSums(!is.na(vlsMtx))
-        crrRes <- vapply(seq_len(nrow(vlsMtx)), function(i) {
+        ignMis <- isTRUE(as.numeric(ignMis) != 0) || minVld > 0
+        vapply(seq_len(nrow(vlsMtx)), function(i) {
             x <- vlsMtx[i, ]
             if (ignMis) x <- x[!is.na(x)]
-            suppressWarnings(as.numeric(FUN(x)))
+            if      (length(x) < minVld) NA_real_
+            else if (length(x) == 0)     as.numeric(empVal)
+            else                         suppressWarnings(as.numeric(FUN(x)))
         }, numeric(1))
-        crrRes[vldCnt < max(minVld, as.integer(ignMis))] <- NA
-
-        crrRes
     }
     # column-wise statistics (with optional grouping variable): the function is applied to the valid values
     vFn <- function(FUN) {
@@ -381,6 +569,23 @@ cmpFcn <- function(nRow = 1L) {
         }
 
         crrRes
+    }
+    madFcn <- function(v) stats::median(abs(v - stats::median(v)))
+    # lambda of the Box-Cox-transformation (maximum likelihood; jamovi uses scipy.stats.boxcox)
+    bcxLmb <- function(v) {
+        v <- v[!is.na(v)]
+        if (length(v) < 2 || any(v <= 0)) return(NaN)
+        lgSum <- sum(log(v))
+        lglFcn <- function(l) {
+            y <- if (abs(l) < 1e-12) log(v) else (v ^ l - 1) / l
+            (l - 1) * lgSum - length(v) / 2 * log(mean((y - mean(y)) ^ 2))
+        }
+        stats::optimize(lglFcn, c(-10, 10), maximum = TRUE, tol = 1e-12)$maximum
+    }
+    # jamovi's is_equal: missing values are never equal; text is compared as text, numbers with math.isclose
+    eqlFcn <- function(a, b) {
+        if (is.character(a) || is.character(b)) return((as.character(a) == as.character(b)) %in% TRUE)
+        ((a == b) %in% TRUE) | ((abs(a - b) <= 1e-9 * pmax(abs(a), abs(b))) %in% TRUE)
     }
     mdeVal <- function(v) {
         unqVal <- unique(v)
@@ -435,7 +640,7 @@ cmpFcn <- function(nRow = 1L) {
         CEILING  = function(x) ceiling(x),
         FLOOR    = function(x) floor(x),
         EXP      = function(x) exp(x),
-        INT      = function(x) trunc(x),
+        INT      = function(x) trunc(suppressWarnings(as.numeric(x))),
         TRUNC    = function(x, ...) trunc(x),
         LN       = function(x) {
             x[!is.na(x) & x == 0] <- NaN
@@ -446,15 +651,28 @@ cmpFcn <- function(nRow = 1L) {
         LNGAMMA  = function(x) suppressWarnings(lgamma(x)),
         ROUND    = function(x, digits = 0) round(x, digits),
         RND      = function(x, mult = 1, fuzzbits = 0) sign(x) * floor(abs(x) / mult + 0.5) * mult,
-        MOD      = function(x, y) x - y * trunc(x / y),
+        MOD      = function(x, y) x %% y,
         SIN      = function(x) sin(x),
         COS      = function(x) cos(x),
         ARSIN    = function(x) suppressWarnings(asin(x)),
         ARTAN    = function(x) atan(x),
-        BOXCOX   = function(x, lambda = 0) if (lambda[1] == 0) suppressWarnings(log(x)) else (x ^ lambda[1] - 1) / lambda[1],
+        BOXCOX   = function(x, lmbda = NULL) {
+            if (is.null(lmbda)) lmbda <- bcxLmb(x)
+            lmbda  <- rep_len(lmbda, length(x))
+            crrRes <- ifelse(lmbda == 0, suppressWarnings(log(x)), (x ^ lmbda - 1) / lmbda)
+            crrRes[(x == 0 & lmbda < 0) %in% TRUE] <- -Inf
+            crrRes[(x < 0) %in% TRUE] <- NaN
+            crrRes
+        },
+        VBOXCOXLAMBDA = function(x, group_by = 0) grpFcn(x, group_by, bcxLmb),
         # logical functions, handling of missing values
-        IF       = function(expr, yes, no) ifelse(rep_len(as.logical(expr), nRow), yes, no),
-        IFMISS   = function(x, yes, no) ifelse(rep_len(is.na(x), nRow), yes, no),
+        IF       = function(expr, yes = 1, no = NA) ifelse(rep_len(as.logical(expr), nRow), yes, no),
+        IFMISS   = function(x, yes = 1, no = NA) {
+            # jamovi: empty text is also treated as missing
+            mssVal <- is.na(x)
+            if (is.character(x)) mssVal <- mssVal | x == ""
+            ifelse(rep_len(mssVal, nRow), yes, no)
+        },
         NOT      = function(x) !as.logical(x),
         ANY      = function(x, ...) {
             crrRes <- rep(FALSE, length(x))
@@ -478,16 +696,24 @@ cmpFcn <- function(nRow = 1L) {
         NVALID   = function(...) as.numeric(rowSums(!is.na(cbind(...)))),
         # row-wise statistics
         MEAN     = function(..., ignore_missing = 0, min_valid = 0) rowFcn(mean,          list(...), ignore_missing, min_valid),
-        SUM      = function(..., ignore_missing = 0, min_valid = 0) rowFcn(sum,           list(...), ignore_missing, min_valid),
-        MIN      = function(..., ignore_missing = 0, min_valid = 0) rowFcn(min,           list(...), ignore_missing, min_valid),
-        MAX      = function(..., ignore_missing = 0, min_valid = 0) rowFcn(max,           list(...), ignore_missing, min_valid),
+        SUM      = function(..., ignore_missing = 0, min_valid = 0) rowFcn(sum,           list(...), ignore_missing, min_valid, 0),
+        # (jamovi: MIN and MAX always ignore missing values)
+        MIN      = function(..., ignore_missing = 1, min_valid = 0) rowFcn(min,           list(...), 1, min_valid),
+        MAX      = function(..., ignore_missing = 1, min_valid = 0) rowFcn(max,           list(...), 1, min_valid),
+        MED      = function(..., ignore_missing = 0, min_valid = 0) rowFcn(stats::median, list(...), ignore_missing, min_valid),
         MEDIAN   = function(..., ignore_missing = 0, min_valid = 0) rowFcn(stats::median, list(...), ignore_missing, min_valid),
+        COUNT    = function(...) {
+            vlsMtx <- do.call(cbind, lapply(list(...), rep_len, length.out = nRow))
+            as.integer(rowSums(!is.na(vlsMtx)))
+        },
         STDEV    = function(..., ignore_missing = 0, min_valid = 0) rowFcn(stats::sd,     list(...), ignore_missing, min_valid),
         VAR      = function(..., ignore_missing = 0, min_valid = 0) rowFcn(stats::var,    list(...), ignore_missing, min_valid),
         CFVAR    = function(..., ignore_missing = 0, min_valid = 0) rowFcn(function(x) stats::sd(x) / mean(x), list(...), ignore_missing, min_valid),
         # column-wise statistics (optionally per group)
         VMAX     = function(x, group_by = 0) grpFcn(x, group_by, vFn(max)),
         VMEAN    = function(x, group_by = 0) grpFcn(x, group_by, vFn(mean)),
+        VMAD     = function(x, group_by = 0) grpFcn(x, group_by, vFn(madFcn)),
+        VMADR    = function(x, group_by = 0) grpFcn(x, group_by, vFn(function(v) madFcn(v) * 1.4826)),
         VMED     = function(x, group_by = 0) grpFcn(x, group_by, vFn(stats::median)),
         VMIN     = function(x, group_by = 0) grpFcn(x, group_by, vFn(min)),
         VMODE    = function(x, group_by = 0) grpFcn(x, group_by, vFn(mdeVal)),
@@ -498,6 +724,7 @@ cmpFcn <- function(nRow = 1L) {
         VSUM     = function(x, group_by = 0) grpFcn(x, group_by, vFn(sum)),
         VVAR     = function(x, group_by = 0) grpFcn(x, group_by, vFn(stats::var)),
         Z        = function(x, group_by = 0) zFcn(x, group_by),
+        SCALE    = function(x, group_by = 0) zFcn(x, group_by),
         ABSZ     = function(x, group_by = 0) abs(zFcn(x, group_by)),
         MAXABSZ  = function(..., group_by = 0) rowFcn(max, lapply(list(...), function(v) abs(zFcn(v, group_by))), 1, 1),
         IQR      = function(x) iqrFcn(x),
@@ -519,9 +746,9 @@ cmpFcn <- function(nRow = 1L) {
             crrRes[selSmp] <- x[selSmp]
             crrRes
         },
-        FILTER   = function(x, expr) {
+        FILTER   = function(x, ...) {
             x <- rep_len(x, nRow)
-            x[!(rep_len(as.logical(expr), nRow) %in% TRUE)] <- NA
+            for (crrCnd in list(...)) x[!(rep_len(as.logical(crrCnd), nRow) %in% TRUE)] <- NA
             x
         },
         MATCH    = function(x, ...) {
@@ -529,52 +756,73 @@ cmpFcn <- function(nRow = 1L) {
             x      <- rep_len(x, nRow)
             crrRes <- rep(NA_integer_, nRow)
             # backwards, so that the first match is retained
-            for (j in rev(seq_along(vlsLst))) {
-                crrHit <- !is.na(x) & !is.na(vlsLst[[j]]) & x == vlsLst[[j]]
-                crrRes[crrHit] <- j
+            for (j in rev(seq_along(vlsLst))) crrRes[eqlFcn(x, vlsLst[[j]])] <- j
+            crrRes
+        },
+        HLOOKUP  = function(index, ..., ignore_missing = 0) {
+            vlsMtx <- do.call(cbind, lapply(list(...), rep_len, length.out = nRow))
+            index  <- rep_len(as.integer(index), nRow)
+            crrRes <- vlsMtx[, 1]
+            crrRes[] <- NA
+            for (i in seq_len(nRow)) {
+                if (is.na(index[i]) || index[i] < 1 || index[i] > ncol(vlsMtx)) next
+                crrVls <- vlsMtx[i, ]
+                if (isTRUE(ignore_missing != 0)) crrVls <- crrVls[!is.na(crrVls)]
+                if (index[i] <= length(crrVls)) crrRes[i] <- crrVls[index[i]]
             }
             crrRes
         },
-        HLOOKUP  = function(index, ...) {
-            vlsMtx <- do.call(cbind, lapply(list(...), rep_len, length.out = nRow))
-            index  <- rep_len(index, nRow)
-            badIdx <- is.na(index) | index < 1 | index > ncol(vlsMtx)
-            index[badIdx] <- 1
-            crrRes <- vlsMtx[cbind(seq_len(nRow), as.integer(index))]
-            crrRes[badIdx] <- NA
-            crrRes
-        },
-        CONTAINS = function(needle, haystack) {
-            needle   <- rep_len(needle,   nRow)
-            haystack <- rep_len(haystack, nRow)
-            if (is.character(needle) || is.character(haystack)) {
-                crrRes <- mapply(function(a, b) if (is.na(a) || is.na(b)) NA else grepl(a, b, fixed = TRUE),
-                                 as.character(needle), as.character(haystack), USE.NAMES = FALSE)
+        # needles are item1, in1, ... except the last of them, which is the first of the haystacks (in2, ... in9);
+        # missing values are empty text (which is contained in any text)
+        CONTAINS = function(item1, in1, ..., in2 = "", in3 = "", in4 = "", in5 = "", in6 = "", in7 = "", in8 = "", in9 = "") {
+            argLst <- c(list(item1, in1), list(...))
+            hayLst <- c(argLst[length(argLst)], list(in2, in3, in4, in5, in6, in7, in8, in9))
+            ndlLst <- argLst[-length(argLst)]
+            toStr  <- function(crrVal) {
+                crrVal <- rep_len(as.character(crrVal), nRow)
+                crrVal[is.na(crrVal)] <- ""
+                crrVal
+            }
+            crrRes <- rep(FALSE, nRow)
+            for (crrNdl in lapply(ndlLst, toStr)) {
+                for (crrHay in lapply(hayLst, toStr)) {
+                    if (!any(nzchar(crrHay))) {
+                        crrRes <- crrRes | !nzchar(crrNdl)
             } else {
-                crrRes <- needle == haystack
+                        crrRes <- crrRes | vapply(seq_len(nRow), function(i) !nzchar(crrNdl[i]) || grepl(crrNdl[i], crrHay[i], fixed = TRUE), logical(1))
+                    }
+                }
             }
             as.integer(crrRes)
         },
         # random numbers
-        BETA     = function(alpha, beta)  stats::rbeta(nRow, alpha, beta),
-        GAMMA    = function(shape, scale) stats::rgamma(nRow, shape = shape, scale = scale),
-        NORM     = function(mean, sd)     stats::rnorm(nRow, mean, sd),
-        UNIF     = function(low, high)    stats::runif(nRow, low, high),
+        BETA     = function(alpha = 1, beta = 1) stats::rbeta(nRow, alpha, beta),
+        GAMMA    = function(alpha = 1, beta = 1) stats::rgamma(nRow, shape = alpha, scale = beta),
+        NORM     = function(mu = 0, sd = 1)      stats::rnorm(nRow, mu, sd),
+        UNIF     = function(a = 0, b = 1)        stats::runif(nRow, a, b),
         # type conversion, text functions
         TEXT     = function(x) as.character(x),
         VALUE    = function(x) suppressWarnings(as.numeric(x)),
         SPLIT    = function(x, sep = ",", piece = NA) {
-            vapply(as.character(x), function(s) {
-                if (is.na(s)) return(NA_character_)
-                pcs <- strsplit(s, sep, fixed = TRUE)[[1]]
-                if (is.na(piece)) {
-                    paste(pcs, collapse = " ")
-                } else if (piece >= 1 && piece <= length(pcs)) {
-                    pcs[piece]
-                } else {
-                    NA_character_
-                }
-            }, character(1), USE.NAMES = FALSE)
+            x     <- rep_len(as.character(x),   nRow)
+            sep   <- rep_len(as.character(sep), nRow)
+            piece <- rep_len(piece,             nRow)
+            vapply(seq_len(nRow), function(i) {
+                if (is.na(x[i]) || is.na(sep[i]) || !nzchar(sep[i])) return(NA_character_)
+                # appending the separator keeps empty pieces at the end (as in Python's split)
+                pcs <- strsplit(paste0(x[i], sep[i]), sep[i], fixed = TRUE)[[1]]
+                if      (is.na(piece[i]))          paste(pcs, collapse = " ")
+                else if (piece[i] <= 0)            ""
+                else if (piece[i] <= length(pcs))  pcs[piece[i]]
+                else                               NA_character_
+            }, character(1))
+        },
+        # jamovi: days since 1970-01-01 (and the other way round; times are discarded / set to zero)
+        DATEVALUE = function(x, fmt = "%Y-%m-%d") {
+            as.integer(floor(as.numeric(as.POSIXct(strptime(as.character(x), fmt[1], tz = "UTC"))) / 86400))
+        },
+        DATE     = function(x, fmt = "%Y-%m-%d") {
+            format(as.POSIXct(trunc(as.numeric(x)) * 86400, origin = "1970-01-01", tz = "UTC"), fmt[1], tz = "UTC")
         },
         CONCAT   = function(...) {
             do.call(paste0, lapply(list(...), function(v) {

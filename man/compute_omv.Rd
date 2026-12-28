@@ -59,9 +59,26 @@ order in which they are given.
 \item If all functions that are used in a command are available in jamovi, the variable is created as a "Computed
 variable" and the formula is stored (using the jamovi-syntax) in the output file. Otherwise, the values are
 calculated (and stored) but the variable is a normal data variable.
+\item The formula is written in the syntax of jamovi (\code{and}, \code{or}, \code{not}, \verb{\%} for modulo, \verb{//} for integer division,
+\code{b ^ 2}), which is also accepted in the input. SPSS-functions are replaced by jamovi-functions (if the result is
+the same): \code{RANGE(x, 5, 6)} by \verb{IF(x >= 5 and x <= 6, 1, 0)}, \code{ANY(x, 1, 2)} by \verb{IF(x == 1 or x == 2, 1, 0)},
+\code{MISSING(x)} / \code{SYSMIS(x)} by \code{IFMISS(x, 1, 0)}, \code{NVALID} by \code{COUNT}, \code{NMISS} by the number of variables minus
+\code{COUNT}, \code{MOD} by \verb{\%}, \code{TRUNC} by \code{INT}, \code{RND} by \code{INT} and \code{IF}, \code{CONCAT} by \code{+}, \code{MEDIAN} by \code{MED}, \code{CFVAR} by
+\code{STDEV / MEAN}, \code{MEAN.n} / \code{SUM.n} by \code{MEAN} / \code{SUM} with \code{min_valid = n}, \code{LG10} by \code{LOG10}, \code{SD} by \code{STDEV},
+\code{VARIANCE} by \code{VAR}, \code{LAG} by \code{OFFSET}, \code{NUMBER} / \code{STRING} (without format) by \code{VALUE} / \code{TEXT}, and the random
+number functions (e.g., \code{RV.NORMAL}) by \code{NORM}, \code{UNIF}, \code{GAMMA}, and \code{BETA}. Functions without an equivalent in
+jamovi (e.g., \code{SD.n}, \code{MIN.n}, \code{LOWER}, \code{SUBSTR}, \code{CDF.NORMAL}) are calculated, but the variable is a normal data
+variable. A new variable that is calculated for certain rows (\code{crrCnd}, or \code{IF}) is stored as formula
+\code{IF(condition, expression)}.
+\item Factors (e.g., in jamovi-files) are converted to numbers (using \code{jmvcore::toNumeric}, if the package is installed),
+except for those that are used as text: as arguments of functions for text (e.g., \code{CONTAINS}, \code{SPLIT}, \code{VALUE},
+\code{DATEVALUE}, \code{TEXT}, \code{CONCAT}), that are concatenated (\code{x + "_" + y}), or that are compared with text (\code{x == "a"}).
+For those, the labels of the factor are used (this is decided for each variable separately).
 \item Only functions from a fixed list (the jamovi- and SPSS-functions that are implemented) and the usual arithmetic,
 relational and logical operators are executed; arbitrary R code is not evaluated. SPSS-functions that are not
-implemented (e.g., date and time functions, or some distributions) throw an error.
+implemented (e.g., SPSS date and time functions, or some distributions) throw an error. The jamovi-functions
+(including \code{DATE}, \code{DATEVALUE}, \code{COUNT}, \code{MED}, \code{VMAD}, and \code{VMADR}) are implemented to give the same results as
+in jamovi; \code{VBOXCOXLAMBDA} (and \code{BOXCOX} without lambda) is only numerically close to jamovi's (Python) result.
 \item \code{crrCnd} restricts the calculation to the rows for which the condition is \code{TRUE} (equivalent to \verb{DO IF} or \code{IF}
 in SPSS). In the other rows, the existing values of the variable are retained (or it is missing, if the variable
 is new). Rows for which the condition cannot be evaluated (i.e., \code{NA}) are treated as if the condition was

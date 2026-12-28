@@ -31,8 +31,8 @@
 #'   variable" and the formula is stored (using the jamovi-syntax) in the output file. Otherwise, the values are
 #'   calculated (and stored) but the variable is a normal data variable.
 #' * The formula is written in the syntax of jamovi (`and`, `or`, `not`, `%` for modulo, `//` for integer division,
-#'   `b ^ 2`), which is also accepted in the input. SPSS-functions are replaced by jamovi-functions (if the result is the
-#'   same): `RANGE(x, 5, 6)` by `IF(x >= 5 and x <= 6, 1, 0)`, `ANY(x, 1, 2)` by `IF(x == 1 or x == 2, 1, 0)`,
+#'   `b ^ 2`), which is also accepted in the input. SPSS-functions are replaced by jamovi-functions (if the result is
+#'   the same): `RANGE(x, 5, 6)` by `IF(x >= 5 and x <= 6, 1, 0)`, `ANY(x, 1, 2)` by `IF(x == 1 or x == 2, 1, 0)`,
 #'   `MISSING(x)` / `SYSMIS(x)` by `IFMISS(x, 1, 0)`, `NVALID` by `COUNT`, `NMISS` by the number of variables minus
 #'   `COUNT`, `MOD` by `%`, `TRUNC` by `INT`, `RND` by `INT` and `IF`, `CONCAT` by `+`, `MEDIAN` by `MED`, `CFVAR` by
 #'   `STDEV / MEAN`, `MEAN.n` / `SUM.n` by `MEAN` / `SUM` with `min_valid = n`, `LG10` by `LOG10`, `SD` by `STDEV`,
@@ -586,7 +586,6 @@ cmpEvl <- function(crrExp = NULL, dtaFrm = NULL, fcnEnv = NULL, crrCmp = "", txt
                            stop(sprintf("The expression could not be evaluated:\n \"%s\"\n%s\n\n", crrCmp, conditionMessage(e)),
                                 call. = FALSE)
                        })
-    if (is.factor(crrRes)) crrRes <- as.character(crrRes)
     attributes(crrRes) <- NULL
 
     crrRes

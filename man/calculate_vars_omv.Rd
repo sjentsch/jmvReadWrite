@@ -9,6 +9,7 @@ calculate_vars_omv(
   dtaInp = NULL,
   fleOut = "",
   crrSyn = NULL,
+  frcXfm = FALSE,
   psvAnl = FALSE,
   usePkg = c("foreign", "haven"),
   selSet = "",
@@ -23,6 +24,9 @@ calculate_vars_omv(
 default: ""); if empty, the resulting data frame is returned instead.}
 
 \item{crrSyn}{Character (vector) with SPSS-syntax (see Details)}
+
+\item{frcXfm}{Whether \code{RECODE} into a new variable is stored as a jamovi "Transformed variable" even if the
+specification is long (TRUE / FALSE; default: FALSE; see \code{\link[=recode_omv]{recode_omv()}})}
 
 \item{psvAnl}{Whether analyses that are contained in the input file shall be transferred to the output file (TRUE /
 FALSE; default: FALSE)}
@@ -65,6 +69,11 @@ row), the row is skipped for the remainder of the structure (including \code{ELS
 and all variables have to exist in the data or to be created by an earlier command (\code{COMPUTE}, or \code{INTO} in
 \code{RECODE}).
 \item The commands are executed in the order in which they are given.
+\item \code{RECODE} into a new variable (\code{INTO}) is stored as jamovi "Transformed variable" if possible (see
+\code{\link[=recode_omv]{recode_omv()}}). If several \code{RECODE}-commands inside a \verb{DO IF} ... \verb{END IF} structure recode the same
+variable into the same new variable, their specifications are combined (each condition is extended by the condition
+of the branch, e.g., \verb{<= 45 and Gender == 1 and Age >= 16}). Long specifications are not stored as Transformed
+variable (a warning is issued) unless \code{frcXfm = TRUE}.
 \item The ellipsis-parameter (\code{...}) can be used to submit arguments / parameters to the functions that are used for
 reading the data. By clicking on the respective function under "See also", you can get a more detailed overview
 over which parameters each of those functions take.

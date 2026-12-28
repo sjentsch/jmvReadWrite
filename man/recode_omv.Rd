@@ -10,6 +10,7 @@ recode_omv(
   fleOut = "",
   crrSyn = NULL,
   crrCnd = NULL,
+  frcXfm = FALSE,
   psvAnl = FALSE,
   usePkg = c("foreign", "haven"),
   selSet = "",
@@ -27,6 +28,9 @@ default: ""); if empty, the resulting data frame is returned instead.}
 
 \item{crrCnd}{Condition (default: NULL) that restricts the recoding to certain cases / rows (see Details). Either a
 logical vector (with one entry per row) or a character with a logical expression (e.g., \code{"Image > 5"})}
+
+\item{frcXfm}{Whether recoding into a new variable (\code{INTO}) is stored as a jamovi "Transformed variable" even if the
+specification is long (TRUE / FALSE; default: FALSE; see Details)}
 
 \item{psvAnl}{Whether analyses that are contained in the input file shall be transferred to the output file (TRUE /
 FALSE; default: FALSE)}
@@ -68,7 +72,18 @@ variables only into strings; in order to change the type, use \code{INTO}.
 strings. Attributes (e.g., labels) of recoded variables are not retained.
 \item \code{crrCnd} restricts the recoding to the rows for which the condition is \code{TRUE} (equivalent to the use of
 \code{RECODE} inside \verb{DO IF}...\verb{END IF} in SPSS). Rows for which the condition cannot be evaluated (i.e., \code{NA}) are
-treated as if the condition was \code{FALSE}. See \code{\link[=calculate_vars_omv]{calculate_vars_omv()}} (that also accepts several commands of different types in one call) for complete \verb{DO IF}...\verb{END IF}-structures.
+treated as if the condition was \code{FALSE}. See \code{\link[=calculate_vars_omv]{calculate_vars_omv()}} (that also accepts several
+commands of different types in one call) for complete \verb{DO IF}...\verb{END IF}-structures.
+\item If a variable is recoded into a new variable (\code{INTO}), and the specification can be expressed as jamovi-formula
+(conditions on the original variable, optionally combined with \code{crrCnd}), the new variable is stored as a jamovi
+"Transformed variable" (column type "Recoded"; the specification is added to the transforms of the data set, see
+the jamovi menu "Transform"). The values are in any case calculated here and written to the column; before the
+variable is stored as "Transformed", it is checked that jamovi's calculation gives the same values. Recoding in
+place, \code{SYSMIS} / \code{MISSING} as old value, and a \code{crrCnd} that is not given as character are not possible with
+Transformed variables (the values are still recoded). As jamovi recalculates all Transformed variables whenever
+data are changed, long specifications slow jamovi down. If the specification has more than 50 conditions
+(one for each value / range), a warning is issued and the variable is stored as Data variable; \code{frcXfm = TRUE}
+enforces storing it as Transformed variable.
 \item The ellipsis-parameter (\code{...}) can be used to submit arguments / parameters to the functions that are used for
 reading the data. By clicking on the respective function under "See also", you can get a more detailed overview
 over which parameters each of those functions take.

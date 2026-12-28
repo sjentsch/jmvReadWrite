@@ -34,7 +34,8 @@
 #'   strings. Attributes (e.g., labels) of recoded variables are not retained.
 #' * `crrCnd` restricts the recoding to the rows for which the condition is `TRUE` (equivalent to the use of
 #'   `RECODE` inside `DO IF`...`END IF` in SPSS). Rows for which the condition cannot be evaluated (i.e., `NA`) are
-#'   treated as if the condition was `FALSE`. See [jmvReadWrite::calculate_vars_omv()] (that also accepts several commands of different types in one call) for complete `DO IF`...`END IF`-structures.
+#'   treated as if the condition was `FALSE`. See [jmvReadWrite::calculate_vars_omv()] (that also accepts several
+#'   commands of different types in one call) for complete `DO IF`...`END IF`-structures.
 #' * If a variable is recoded into a new variable (`INTO`), and the specification can be expressed as jamovi-formula
 #'   (conditions on the original variable, optionally combined with `crrCnd`), the new variable is stored as a jamovi
 #'   "Transformed variable" (column type "Recoded"; the specification is added to the transforms of the data set, see
@@ -184,8 +185,8 @@ rcdVar <- function(dtaFrm = NULL, srcNme = "", tgtNme = "", spcLst = list(), sel
     }
     tgtChr <- if (hasChr) TRUE else if (hasNum) FALSE else srcChr
     if (identical(srcNme, tgtNme) && tgtChr != srcChr) {
-        stop(sprintf(paste0("Variable \"%s\" is %s, but the new values are %s. In order to change the type, recode into another ",
-                            "variable (INTO):\n \"%s\"\n\n"), srcNme, ifelse(srcChr, "a string", "numeric"),
+        stop(sprintf(paste0("Variable \"%s\" is %s, but the new values are %s. In order to change the type, recode into ",
+                            "another variable (INTO):\n \"%s\"\n\n"), srcNme, ifelse(srcChr, "a string", "numeric"),
                      ifelse(tgtChr, "strings", "numbers"), crrRcd))
     }
 
@@ -372,7 +373,8 @@ rcdSpc <- function(spcTxt = "", crrRcd = "") {
     } else {
             oldVal <- rcdVal(oldTok[i], crrRcd)
             if (oldVal$knd %in% c("lo", "hi", "cpy")) {
-                stop(sprintf("\"%s\" can't be used as old value (except for ranges: LO THRU ..., ... THRU HI):\n \"%s\"\n\n", oldTok[i], crrRcd))
+                stop(sprintf("\"%s\" can't be used as old value (except for ranges: LO THRU ..., ... THRU HI):\n \"%s\"\n\n",
+                             oldTok[i], crrRcd))
             }
             itmLst[[length(itmLst) + 1]] <- list(typ = oldVal$knd, val = oldVal$val)
             i <- i + 1
@@ -441,8 +443,8 @@ xfmPrs <- function(dtaFrm = NULL, srcNme = "", srcVal = NULL, entLst = list(), d
             for (crrItm in crrSpc$itm) {
                 typ <- crrItm$typ
                 if (typ == "els") {
-                    # ELSE with a missing value as result doesn't change anything; otherwise, it is the else-value of the
-                    # transform and only possible in the last command and if there is no condition
+                    # ELSE with a missing value as result doesn't change anything; otherwise, it is the else-value of
+                    # the transform and only possible in the last command and if there is no condition
                     if (!newKnd %in% c("sys", "mis")) {
                         if (i < length(entLst) || !is.null(crrEnt$cnd) || length(crrSpc$itm) > 1) return(NULL)
                         elsRes <- list(txt = newTxt, knd = newKnd, val = newVal)
@@ -560,10 +562,11 @@ xfmFin <- function(dtaFrm = NULL, xfmReg = NULL, frcXfm = FALSE) {
             !all(vapply(entLst, function(x) identical(x$src, srcNme), logical(1)))) next
         nCnd <- sum(vapply(entLst, function(x) sum(vapply(x$spc, function(y) length(y$itm), numeric(1))), numeric(1)))
         if (nCnd > xfmLim && !frcXfm) {
-            warning(sprintf(paste0("Variable \"%s\" is recoded using %d conditions. Storing this as a Transformed variable in jamovi would ",
-                                   "slow jamovi down considerably (all calculations are repeated whenever data are changed). Therefore, ",
-                                   "the values are stored as a Data variable. Use frcXfm = TRUE to enforce storing it as Transformed ",
-                                   "variable."), tgtNme, nCnd))
+            warning(sprintf(paste0("Variable \"%s\" is recoded using %d conditions. Storing this as a Transformed ",
+                                   "variable in jamovi would slow jamovi down considerably (all calculations are ",
+                                   "repeated whenever data are changed). Therefore, the values are stored as a Data ",
+                                   "variable. Use frcXfm = TRUE to enforce storing it as Transformed variable."),
+                            tgtNme, nCnd))
             next
         }
         frmTrf <- xfmBld(dtaFrm, srcNme, tgtNme, entLst)
@@ -599,7 +602,8 @@ xfmFin <- function(dtaFrm = NULL, xfmReg = NULL, frcXfm = FALSE) {
         nPair  <- (length(crrFrm) - 1) %/% 2
         fmlPrt <- character(0)
         for (k in seq_len(nPair)) fmlPrt <- c(fmlPrt, paste0("`", crrBld$src, "` ", crrFrm[2 * k - 1]), crrFrm[2 * k])
-        fmlStr <- paste0("RECODE(`", crrBld$src, "`,", paste(c(fmlPrt, "IFMISS($source, NA, 1)", crrFrm[length(crrFrm)]), collapse = ","), ")")
+        fmlStr <- paste0("RECODE(`", crrBld$src, "`,",
+                         paste(c(fmlPrt, "IFMISS($source, NA, 1)", crrFrm[length(crrFrm)]), collapse = ","), ")")
 
         crrCol <- dtaFrm[[tgtNme]]
         attr(crrCol, "columnType")     <- "Recoded"

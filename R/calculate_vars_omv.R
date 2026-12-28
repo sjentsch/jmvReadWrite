@@ -89,7 +89,8 @@ calculate_vars_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, frcXfm
         if (crrStm$knd == "DO IF") {
             crrCnd <- cndEvl(dtaFrm, sub("^DO\\s+IF\\s*", "", crrStm$cmd, ignore.case = TRUE))
             crrStk[[length(crrStk) + 1]] <- list(par = crrSel, cur = crrSel & (crrCnd %in% TRUE),
-                                                 hit = (crrCnd %in% TRUE), skp = is.na(crrCnd), txt = cndStr(crrStm$cmd, "DO\\s+IF"))
+                                                 hit = (crrCnd %in% TRUE), skp = is.na(crrCnd),
+                                                 txt = cndStr(crrStm$cmd, "DO\\s+IF"))
         } else if (crrStm$knd == "ELSE IF") {
             crrCmd <- crrStk[[length(crrStk)]]
             crrCnd <- cndEvl(dtaFrm, sub("^ELSE\\s+IF\\s*", "", crrStm$cmd, ignore.case = TRUE))
@@ -135,7 +136,9 @@ calculate_vars_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, frcXfm
 cndStr <- function(crrCmd = "", kwdPtn = "DO\\s+IF") {
     cndTxt <- trimws(sub(paste0("^", kwdPtn, "\\s*"), "", crrCmd, ignore.case = TRUE))
     cndTxt <- trimws(sub("\\.$", "", cndTxt))
-    while (startsWith(cndTxt, "(") && grpEnd(cndTxt, 1, crrCmd) == nchar(cndTxt)) cndTxt <- trimws(substr(cndTxt, 2, nchar(cndTxt) - 1))
+    while (startsWith(cndTxt, "(") && grpEnd(cndTxt, 1, crrCmd) == nchar(cndTxt)) {
+        cndTxt <- trimws(substr(cndTxt, 2, nchar(cndTxt) - 1))
+    }
 
     cndTxt
 }

@@ -41,6 +41,10 @@
 #'   jamovi (e.g., `SD.n`, `MIN.n`, `LOWER`, `SUBSTR`, `CDF.NORMAL`) are calculated, but the variable is a normal data
 #'   variable. A new variable that is calculated for certain rows (`crrCnd`, or `IF`) is stored as formula
 #'   `IF(condition, expression)`.
+#' * Factors (e.g., in jamovi-files) are converted to numbers (using `jmvcore::toNumeric`, if the package is installed),
+#'   except for those that are used as text: as arguments of functions for text (e.g., `CONTAINS`, `SPLIT`, `VALUE`,
+#'   `DATEVALUE`, `TEXT`, `CONCAT`), that are concatenated (`x + "_" + y`), or that are compared with text (`x == "a"`).
+#'   For those, the labels of the factor are used (this is decided for each variable separately).
 #' * Only functions from a fixed list (the jamovi- and SPSS-functions that are implemented) and the usual arithmetic,
 #'   relational and logical operators are executed; arbitrary R code is not evaluated. SPSS-functions that are not
 #'   implemented (e.g., SPSS date and time functions, or some distributions) throw an error. The jamovi-functions
@@ -117,7 +121,7 @@ cmpOne <- function(dtaFrm = NULL, crrCmp = "", selRow = NULL, cndFor = NULL) {
     # parse the expression, check it, and evaluate it
     fcnEnv <- cmpFcn(nRow)
     prsExp <- cmpPrs(expStr, isSPS, varAll, fcnEnv, crrCmp)
-    crrVal <- cmpEvl(prsExp$exp, dtaFrm, fcnEnv, crrCmp)
+    crrVal <- cmpEvl(prsExp$exp, dtaFrm, fcnEnv, crrCmp, prsExp$txt)
     if (is.logical(crrVal)) crrVal <- as.numeric(crrVal)
     if (!length(crrVal) %in% c(1L, nRow)) {
         stop(sprintf("The result of the expression has an incorrect length (%d; the data have %d rows):\n \"%s\"\n\n",
@@ -202,6 +206,14 @@ fcnAls <- list(LG10  = list(to = "LOG10"), SD = list(to = "STDEV"), VARIANCE = l
 
 # functions that, in SPSS, ignore missing values (and get the argument ignore_missing = 1 added if SPSS-syntax is used)
 fcnIgM <- c("MEAN", "SUM", "STDEV", "VAR", "MIN", "MAX", "MEDIAN", "CFVAR")
+
+# functions that work on text (used for deciding which factors are converted to their labels, see txtVrs): functions where
+# all arguments are text, functions where only the first argument is text, and functions that return text
+fcnTxA <- c("CONTAINS", "CONCAT", "CHAR.INDEX", "CHAR.RINDEX", "REPLACE")
+fcnTx1 <- c("SPLIT", "VALUE", "DATEVALUE", "TEXT", "UPCASE", "LOWER", "LTRIM", "RTRIM", "STRUNC", "CHAR.LENGTH", "CHAR.LPAD",
+            "CHAR.RPAD", "CHAR.SUBSTR")
+fcnTxR <- c("CONCAT", "TEXT", "DATE", "UPCASE", "LOWER", "LTRIM", "RTRIM", "REPLACE", "STRUNC", "SPLIT", "CHAR.LPAD",
+            "CHAR.RPAD", "CHAR.SUBSTR")
 
 # the jamovi-functions (names), and the named arguments that jamovi permits for them
 jmvFcn <- function() {
@@ -308,7 +320,8 @@ cmpPrs <- function(crrStr = "", isSPS = FALSE, varAll = NULL, fcnEnv = NULL, crr
     cnvInf$lst <- jmvFcn()
     jmvExp     <- jmvCnv(nrmExp, cnvInf)
 
-    list(exp = nrmExp, jmv = cnvInf$ok, fml = if (cnvInf$ok) jmvDps(jmvExp) else NULL)
+    list(exp = nrmExp, jmv = cnvInf$ok, fml = if (cnvInf$ok) jmvDps(jmvExp) else NULL,
+         txt = txtVrs(nrmExp))
 }
 
 cmpNrm <- function(crrExp = NULL, isSPS = FALSE, varAll = NULL, fcnEnv = NULL, fcnInf = NULL, crrCmp = "") {
@@ -494,15 +507,65 @@ jmvDps <- function(crrExp = NULL) {
     paste(deparse(crrExp, width.cutoff = 500L), collapse = "")
 }
 
-# convert a data column for calculations: factors become numeric (if all levels are numbers) or character,
-# and all attributes (e.g., jamovi-attributes) are removed
-cnvInp <- function(crrCol = NULL) {
+# the variables that are used as text in an expression (and thus, if they are factors, need to be converted to their
+# labels instead of numbers): arguments of text functions (e.g., CONTAINS, SPLIT, VALUE, DATEVALUE, TEXT), variables that
+# are concatenated (a + "_" + b), and variables that are compared with text (a == "x")
+txtVrs <- function(crrExp = NULL) {
+    # does the term return text?
+    isTxt <- function(crrTrm) {
+        if (is.character(crrTrm)) return(TRUE)
+        if (!is.call(crrTrm)) return(FALSE)
+        fcnNme <- as.character(crrTrm[[1]])
+        crrArg <- as.list(crrTrm)[-1]
+        if      (fcnNme == "(")  isTxt(crrArg[[1]])
+        else if (fcnNme == "+")  any(vapply(crrArg, isTxt, logical(1)))
+        else if (fcnNme == "IF") length(crrArg) > 1 && any(vapply(crrArg[-1], isTxt, logical(1)))
+        else                     fcnNme %in% fcnTxR
+    }
+    txtLst <- character(0)
+    mrkVar <- function(crrTrm, crrTxt) {
+        if (is.symbol(crrTrm)) {
+            if (crrTxt) txtLst <<- c(txtLst, as.character(crrTrm))
+        } else if (is.call(crrTrm)) {
+            fcnNme <- as.character(crrTrm[[1]])
+            crrArg <- as.list(crrTrm)[-1]
+            if        (fcnNme == "(") {
+                mrkVar(crrArg[[1]], crrTxt)
+            } else if (fcnNme == "+") {
+                # a sum is a concatenation if one of the terms is text
+                txtAny <- crrTxt || any(vapply(crrArg, isTxt, logical(1)))
+                for (crrChl in crrArg) mrkVar(crrChl, txtAny)
+            } else if (fcnNme %in% c("==", "!=", "<", ">", "<=", ">=", "MATCH")) {
+                txtAny <- any(vapply(crrArg, isTxt, logical(1)))
+                for (crrChl in crrArg) mrkVar(crrChl, txtAny)
+            } else if (fcnNme %in% fcnTxA) {
+                for (crrChl in crrArg) mrkVar(crrChl, TRUE)
+            } else if (fcnNme %in% fcnTx1) {
+                for (i in seq_along(crrArg)) mrkVar(crrArg[[i]], i == 1)
+            } else {
+                for (crrChl in crrArg) mrkVar(crrChl, FALSE)
+            }
+        }
+    }
+    mrkVar(crrExp, FALSE)
+
+    unique(txtLst)
+}
+
+# convert a data column for calculations: factors become numeric or character, and all attributes (e.g.,
+# jamovi-attributes) are removed; txtFct = TRUE converts factors to their labels (text), otherwise factors are converted
+# into numbers (if all levels are numbers), or else character.
+cnvInp <- function(crrCol = NULL, txtFct = FALSE) {
     if (is.factor(crrCol)) {
-        crrLvl <- levels(crrCol)
-        if (length(crrLvl) > 0 && !anyNA(suppressWarnings(as.numeric(crrLvl)))) {
-            crrCol <- as.numeric(crrLvl)[as.integer(crrCol)]
-        } else {
+        if (txtFct) {
             crrCol <- as.character(crrCol)
+        } else {
+            crrLvl <- levels(crrCol)
+            if (length(crrLvl) > 0 && !anyNA(suppressWarnings(as.numeric(crrLvl)))) {
+                crrCol <- as.numeric(crrLvl)[as.integer(crrCol)]
+            } else {
+                crrCol <- as.character(crrCol)
+            }
         }
     }
     # dates are converted to text (as they are stored in jamovi), so that DATEVALUE() can be applied
@@ -515,8 +578,9 @@ cnvInp <- function(crrCol = NULL) {
 
 # evaluate the (checked) expression; the variables of the data frame are visible, and the functions are looked up
 # in the environment containing the implemented functions (fcnEnv)
-cmpEvl <- function(crrExp = NULL, dtaFrm = NULL, fcnEnv = NULL, crrCmp = "") {
-    datEnv <- list2env(lapply(dtaFrm, cnvInp), parent = fcnEnv)
+cmpEvl <- function(crrExp = NULL, dtaFrm = NULL, fcnEnv = NULL, crrCmp = "", txtVar = character(0)) {
+    # factors are converted to numbers, except if they are used as text (txtVar)
+    datEnv <- list2env(Map(function(crrCol, crrNme) cnvInp(crrCol, txtFct = crrNme %in% txtVar), dtaFrm, names(dtaFrm)), parent = fcnEnv)
     crrRes <- tryCatch(eval(crrExp, datEnv),
                        error = function(e) {
                            stop(sprintf("The expression could not be evaluated:\n \"%s\"\n%s\n\n", crrCmp, conditionMessage(e)),

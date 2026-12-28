@@ -783,7 +783,8 @@ cndEvl <- function(dtaFrm = NULL, crrCnd = NULL) {
     if (is.character(crrCnd)) {
         if (length(crrCnd) != 1 || !nzchar(trimws(crrCnd))) stop("A condition given as character must be a single, non-empty character string.")
         fcnEnv <- cmpFcn(nRow)
-        crrCnd <- cmpEvl(cmpPrs(trimws(crrCnd), TRUE, names(dtaFrm), fcnEnv, crrCnd)$exp, dtaFrm, fcnEnv, crrCnd)
+        prsCnd <- cmpPrs(trimws(crrCnd), TRUE, names(dtaFrm), fcnEnv, crrCnd)
+        crrCnd <- cmpEvl(prsCnd$exp, dtaFrm, fcnEnv, crrCnd, prsCnd$txt)
     }
     crrCnd <- as.logical(crrCnd)
     if (length(crrCnd) == 1) crrCnd <- rep(crrCnd, nRow)

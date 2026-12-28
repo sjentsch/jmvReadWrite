@@ -1,9 +1,10 @@
 test_that("compute_omv works", {
     dtaInp <- data.frame(a = c(1, 2, 3, NA), b = c(4, 5, 6, 7), c = c(8, 9, 10, 11), g = c(1, 1, 2, 2),
-                         s = c("x", "y", "x", "z"), stringsAsFactors = FALSE)
+                         s = c("x", "y", "x", "z"), x = factor(c("5", "10", "5", "20")), y = factor(c("x", "y", "x", "z")),
+                         z = factor(c("1.0", "007", "1.0", "12")), stringsAsFactors = FALSE)
 
     # SPSS-syntax: COMPUTE ... and a final period
-    expect_named(cmpOne(dtaInp, "COMPUTE d = a + b."), c("a", "b", "c", "g", "s", "d"))
+    expect_named(cmpOne(dtaInp, "COMPUTE d = a + b."), c("a", "b", "c", "g", "s", "x", "y", "z", "d"))
     expect_identical(as.numeric(cmpOne(dtaInp, "COMPUTE c = a + b.")$c), c(5, 7, 9, NA))
     # jamovi-syntax (marked as computed variable, the formula is stored)
     expect_identical(as.numeric(cmpOne(dtaInp, "c = a * 2")$c), c(2, 4, 6, NA))
@@ -26,15 +27,15 @@ test_that("compute_omv works", {
     expect_identical(attributes(cmpOne(dtaInp, "COMPUTE c = b ** 2 - 1.")$c),
                      list(columnType = "Computed", formula = "b ^ 2 - 1", formulaMessage = ""))
     # variable names are not case-sensitive in SPSS; the target variable is created with the given spelling
-    expect_named(cmpOne(dtaInp, "COMPUTE D = A + B."), c("a", "b", "c", "g", "s", "D"))
+    expect_named(cmpOne(dtaInp, "COMPUTE D = A + B."), c("a", "b", "c", "g", "s", "x", "y", "z", "D"))
     expect_identical(as.numeric(cmpOne(dtaInp, "COMPUTE D = A + B.")$D), c(5, 7, 9, NA))
     expect_identical(attributes(cmpOne(dtaInp, "COMPUTE D = A + B.")$D),
                      list(columnType = "Computed", formula = "a + b", formulaMessage = ""))
-    expect_named(cmpOne(dtaInp, "COMPUTE C = A + B."), c("a", "b", "c", "g", "s"))
+    expect_named(cmpOne(dtaInp, "COMPUTE C = A + B."), c("a", "b", "c", "g", "s", "x", "y", "z"))
     expect_identical(as.numeric(cmpOne(dtaInp, "COMPUTE C = A + B.")$c), c(5, 7, 9, NA))
     # an existing variable is overwritten
     expect_identical(as.numeric(cmpOne(dtaInp, "COMPUTE B = b - 1.")$b), c(3, 4, 5, 6))
-    expect_named(cmpOne(dtaInp, "COMPUTE B = b - 1."), c("a", "b", "c", "g", "s"))
+    expect_named(cmpOne(dtaInp, "COMPUTE B = b - 1."), c("a", "b", "c", "g", "s", "x", "y", "z"))
     # several commands are executed one after the other
     expect_identical(as.numeric(compute_omv(dtaInp, crrSyn = c("COMPUTE d = b * 2.", "COMPUTE e = d + 1."))$e),
                      c(9, 11, 13, 15))
@@ -185,6 +186,33 @@ test_that("compute_omv works", {
     expect_identical(cndFml(dtaInp, "a >= 2 AND b < 7"), "a >= 2 and b < 7")
     expect_null(cndFml(dtaInp, NULL))
     expect_null(cndFml(dtaInp, c(TRUE, FALSE, TRUE, TRUE)))
+    # factors: converted to numbers, except if they are used as text (this is decided for each variable)
+    txtFml <- function(crrExp, isSPS = FALSE) cmpPrs(crrExp, isSPS, c("a", "b", "s", "t"), cmpFcn(1L), crrExp)$txt
+    expect_identical(txtFml("a * 2"), character(0))
+    expect_identical(txtFml("IF(a > 1, b, 0)"), character(0))
+    expect_identical(txtFml("CONTAINS(\"a\", s)"), "s")
+    expect_identical(txtFml("CONTAINS(s, t)"), c("s", "t"))
+    expect_identical(txtFml("SPLIT(s, \",\", a)"), "s")
+    expect_identical(txtFml("VALUE(s) + a"), "s")
+    expect_identical(txtFml("DATEVALUE(s)"), "s")
+    expect_identical(txtFml("TEXT(a)"), "a")
+    expect_identical(txtFml("s + \"_\" + t + a"), c("s", "t", "a"))
+    expect_identical(txtFml("s == \"x\""), "s")
+    expect_identical(txtFml("a != \"x\" and b > 1"), "a")
+    expect_identical(txtFml("MATCH(\"x\", s, t)"), c("s", "t"))
+    expect_identical(txtFml("IF(CONTAINS(\"a\", s), a * 2, b)"), "s")
+    expect_identical(txtFml("CONCAT(s, t)", TRUE), c("s", "t"))
+    expect_identical(txtFml("VALUE(s) + a", TRUE), character(0))
+    expect_identical(cnvInp(dtaInp$x), c(5, 10, 5, 20))
+    expect_identical(cnvInp(dtaInp$y), c("x", "y", "x", "z"))
+    expect_identical(cnvInp(dtaInp$z), c(1, 7, 1, 12))
+    expect_identical(cnvInp(dtaInp$z, txtFct = TRUE), c("1.0", "007", "1.0", "12"))
+    expect_identical(as.vector(cmpOne(dtaInp, "d = CONTAINS(\"x\", y)")$d), c(1L, 0L, 1L, 0L))
+    expect_identical(as.vector(cmpOne(dtaInp, "d = y == \"x\"")$d), c(1, 0, 1, 0))
+    expect_identical(as.vector(cmpOne(dtaInp, "d = CONTAINS(\"00\", z)")$d), c(0L, 1L, 0L, 0L))
+    expect_identical(as.vector(cmpOne(dtaInp, "d = x * 2")$d), c(10, 20, 10, 40))
+    expect_identical(as.vector(cmpOne(dtaInp, "d = IF(CONTAINS(\"00\", z), x * 2, 0)")$d), c(0, 20, 0, 0))
+
     # dates are text for the calculations
     dtaDte <- data.frame(d = as.Date(c("1970-01-02", "2000-02-29", NA)), t = c("2000-02-29", "1969-12-31", NA))
     expect_identical(as.integer(cmpOne(dtaDte, "x = DATEVALUE(d)")$x),   c(1L, 11016L, NA))

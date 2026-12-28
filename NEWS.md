@@ -5,7 +5,11 @@
   are replaced by jamovi functions where this gives the same result, otherwise a Data variable is created and the result
   is calculated); the expression(s) are parsed and evaluated column-wise
 * `recode_omv`: recode variables using the syntax of the SPSS-command `RECODE` (value lists, `THRU`, `LO` / `HI`,
-  `ELSE`, `SYSMIS`, `MISSING`, `COPY`, `INTO`, several variables / variable lists); optional condition (`crrCnd`)
+  `ELSE`, `SYSMIS`, `MISSING`, `COPY`, `INTO`, several variables / variable lists); recoding into a new variable
+  (`INTO`) is stored as jamovi "Transformed variable" (column type "Recoded" and an entry in the transforms of the data
+  set) if possible; long specifications are not stored in this way (jamovi would slow down substantially when these
+  transformation need to be re-calculated with every change of the data; a warning is issued, however with
+  `enfXfm = TRUE` storing as Transformed variable can be enforced)
 * `calculate_vars_omv`: general function that executes a block of SPSS-syntax (`COMPUTE`, `RECODE`, `IF`, and `DO IF` ...
   `ELSE IF` ... `ELSE` ... `END IF` structures, also nested); `compute_omv` and `recode_omv` are shortcuts for single commands
 

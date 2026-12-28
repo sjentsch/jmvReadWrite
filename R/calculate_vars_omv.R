@@ -3,6 +3,8 @@
 #'
 #' @inheritParams aggregate_omv dtaInp fleOut usePkg selSet
 #' @param crrSyn Character (vector) with SPSS-syntax (see Details)
+#' @param frcXfm Whether `RECODE` into a new variable is stored as a jamovi "Transformed variable" even if the
+#'                specification is long (TRUE / FALSE; default: FALSE; see [jmvReadWrite::recode_omv()])
 #' @param psvAnl Whether analyses that are contained in the input file shall be transferred to the output file (TRUE /
 #'               FALSE; default: FALSE)
 #' @param ...    Additional arguments passed on to methods; see Details below
@@ -30,6 +32,11 @@
 #'   and all variables have to exist in the data or to be created by an earlier command (`COMPUTE`, or `INTO` in
 #'   `RECODE`).
 #' * The commands are executed in the order in which they are given.
+#' * `RECODE` into a new variable (`INTO`) is stored as jamovi "Transformed variable" if possible (see
+#'   [jmvReadWrite::recode_omv()]). If several `RECODE`-commands inside a `DO IF` ... `END IF` structure recode the same
+#'   variable into the same new variable, their specifications are combined (each condition is extended by the condition
+#'   of the branch, e.g., `<= 45 and Gender == 1 and Age >= 16`). Long specifications are not stored as Transformed
+#'   variable (a warning is issued) unless `frcXfm = TRUE`.
 #' * The ellipsis-parameter (`...`) can be used to submit arguments / parameters to the functions that are used for
 #'   reading the data. By clicking on the respective function under "See also", you can get a more detailed overview
 #'   over which parameters each of those functions take.
@@ -55,8 +62,8 @@
 #'
 #' @export calculate_vars_omv
 #'
-calculate_vars_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, psvAnl = FALSE, usePkg = c("foreign", "haven"),
-                     selSet = "", ...) {
+calculate_vars_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, frcXfm = FALSE, psvAnl = FALSE,
+                               usePkg = c("foreign", "haven"), selSet = "", ...) {
 
     if (!is.character(crrSyn) || length(crrSyn) == 0 || !any(nzchar(trimws(crrSyn)))) {
         stop("Calling calculate_vars_omv requires giving SPSS-syntax (as character; crrSyn).")
@@ -72,6 +79,8 @@ calculate_vars_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, psvAnl
     # skp - rows for which the condition could not be evaluated (these are skipped until END IF)
     dtaRwN <- nrow(dtaFrm)
     crrStk <- list()
+    # registry for storing RECODE ... INTO as Transformed variable (xfmNew, xfmFin in recode_omv.R)
+    xfmReg <- xfmNew()
     # prsSyn (in globals.R) checks the syntax (type of syntax, commands, structure of DO IF, functions, variables)
     # before any command is executed
     for (crrStm in prsSyn(crrSyn, names(dtaFrm))$stm) {
@@ -80,28 +89,34 @@ calculate_vars_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, psvAnl
         if (crrStm$knd == "DO IF") {
             crrCnd <- cndEvl(dtaFrm, sub("^DO\\s+IF\\s*", "", crrStm$cmd, ignore.case = TRUE))
             crrStk[[length(crrStk) + 1]] <- list(par = crrSel, cur = crrSel & (crrCnd %in% TRUE),
-                                                 hit = (crrCnd %in% TRUE), skp = is.na(crrCnd))
+                                                 hit = (crrCnd %in% TRUE), skp = is.na(crrCnd), txt = cndStr(crrStm$cmd, "DO\\s+IF"))
         } else if (crrStm$knd == "ELSE IF") {
             crrCmd <- crrStk[[length(crrStk)]]
             crrCnd <- cndEvl(dtaFrm, sub("^ELSE\\s+IF\\s*", "", crrStm$cmd, ignore.case = TRUE))
             crrCmd$cur <- crrCmd$par & !crrCmd$hit & !crrCmd$skp & (crrCnd %in% TRUE)
+            crrCmd$txt <- cndStr(crrStm$cmd, "ELSE\\s+IF")
             crrCmd$skp <- crrCmd$skp | (!crrCmd$hit & is.na(crrCnd))
             crrCmd$hit <- crrCmd$hit | (crrCnd %in% TRUE)
             crrStk[[length(crrStk)]] <- crrCmd
         } else if (crrStm$knd == "ELSE") {
             crrCmd <- crrStk[[length(crrStk)]]
             crrCmd$cur <- crrCmd$par & !crrCmd$hit & !crrCmd$skp
+            crrCmd$txt <- NULL
             crrStk[[length(crrStk)]] <- crrCmd
         } else if (crrStm$knd == "END IF") {
             crrStk <- crrStk[-length(crrStk)]
         } else if (crrStm$knd %in% c("COMPUTE", "jamovi")) {
+            xfmReg$bad <- c(xfmReg$bad, cmpSpl(crrStm$cmd)$tgt)
             dtaFrm <- cmpOne(dtaFrm, crrStm$cmd, crrSel)
         } else if (crrStm$knd == "RECODE") {
-            dtaFrm <- rcdOne(dtaFrm, crrStm$cmd, crrSel)
+            # the conditions of all surrounding branches (SPSS-syntax) for storing the recoding as Transformed variable
+            cndTxt <- cndAll(crrStk)
+            dtaFrm <- rcdOne(dtaFrm, crrStm$cmd, crrSel, cndTxt, xfmReg)
         } else if (crrStm$knd == "IF") {
             # IF (condition) target = expression: this is a COMPUTE restricted to the rows fulfilling the condition
             # (outside of DO IF, a new variable is stored as the formula IF(condition, expression))
             ifStm  <- ifSpl(crrStm$cmd)
+            xfmReg$bad <- c(xfmReg$bad, cmpSpl(ifStm$cmd)$tgt)
             cndFor <- if (length(crrStk) == 0) cndFml(dtaFrm, sub("^\\((.*)\\)$", "\\1", trimws(ifStm$cnd))) else NULL
             dtaFrm <- cmpOne(dtaFrm, ifStm$cmd, crrSel & cndSel(dtaFrm, ifStm$cnd), cndFor)
         }
@@ -109,6 +124,27 @@ calculate_vars_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, psvAnl
     }
 
 
+    # store the RECODEs into new variables as Transformed variables (xfmFin in recode_omv.R)
+    dtaFrm <- xfmFin(dtaFrm, xfmReg, frcXfm)
+
     # rtnDta in globals.R (unified function to either write the data frame or return it)
     rtnDta(dtaFrm = dtaFrm, fleOut = fleOut, psvAnl = psvAnl, dtaInp = dtaInp, ...)
+}
+
+# condition of a DO IF / ELSE IF-command without the keyword (and without the surrounding parentheses)
+cndStr <- function(crrCmd = "", kwdPtn = "DO\\s+IF") {
+    cndTxt <- trimws(sub(paste0("^", kwdPtn, "\\s*"), "", crrCmd, ignore.case = TRUE))
+    cndTxt <- trimws(sub("\\.$", "", cndTxt))
+    while (startsWith(cndTxt, "(") && grpEnd(cndTxt, 1, crrCmd) == nchar(cndTxt)) cndTxt <- trimws(substr(cndTxt, 2, nchar(cndTxt) - 1))
+
+    cndTxt
+}
+
+# the combined condition of all structures on the stack (NULL if there are no conditions, e.g. only ELSE)
+cndAll <- function(crrStk = list()) {
+    txtLst <- unlist(lapply(crrStk, function(x) x$txt))
+    if (length(txtLst) == 0) return(NULL)
+    if (length(txtLst) == 1) return(txtLst)
+
+    paste(paste0("(", txtLst, ")"), collapse = " AND ")
 }

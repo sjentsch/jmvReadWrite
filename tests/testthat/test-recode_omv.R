@@ -1,6 +1,6 @@
 test_that("recode_omv works", {
-    dtaInp <- data.frame(w = rep(1, 6), x = c(1, 2, 3, 4, 5, NA), y = c(6, 5, 4, 3, 2, 1), z = c(1, 2, 3, 4, 5, 6),
-                         s = c("a", "b", "c", "a", "z", NA), stringsAsFactors = FALSE)
+    dtaInp <- data.frame(v = c(1, 1, 2, 2, 1, 1), w = rep(1, 6), x = c(1, 2, 3, 4, 5, NA), y = c(6, 5, 4, 3, 2, 1),
+                         z = c(1, 2, 3, 4, 5, 6), s = c("a", "b", "c", "a", "z", NA), stringsAsFactors = FALSE)
     varAll <- names(dtaInp)
 
     # in place; single values and lists of values (separated by comma or space)
@@ -44,10 +44,9 @@ test_that("recode_omv works", {
     # the same specification applied to several variables (in place or INTO)
     expect_identical(rcdOne(dtaInp, "RECODE w x y (1 = 9).")[, c("w", "x", "y")],
                      data.frame(w = rep(9, 6), x = c(9, 2, 3, 4, 5, NA), y = c(6, 5, 4, 3, 2, 9)))
-    df4Chk <- rcdOne(dtaInp, "RECODE w x y (1 = 9) (ELSE = 0) INTO w2 x2 y2.")
-    expect_identical(df4Chk[, c("w2", "x2", "y2")],
+    expect_identical(rcdOne(dtaInp, "RECODE w x y (1 = 9) (ELSE = 0) INTO w2 x2 y2.")[, c("w2", "x2", "y2")],
                      data.frame(w2 = rep(9, 6), x2 = c(9, 0, 0, 0, 0, 0), y2 = c(0, 0, 0, 0, 0, 9)))
-    expect_identical(rcdOne(dtaInp, "RECODE w TO z (1 = 9).")[, -5],
+    expect_identical(rcdOne(dtaInp, "RECODE w TO z (1 = 9).")[, c("w", "x", "y", "z")],
                      data.frame(w = rep(9, 6), x = c(9, 2, 3, 4, 5, NA), y = c(6, 5, 4, 3, 2, 9), z = c(9, 2, 3, 4, 5, 6)))
     # several variable lists separated by "/"
     df4Chk <- rcdOne(dtaInp, "RECODE x (1 = 100) / s ('a' = 'Z').")
@@ -110,7 +109,7 @@ test_that("recode_omv works", {
     expect_error(rcdOne(dtaInp, "RECODE x (1 = LO)."), "permitted as new value")
     expect_error(rcdOne(dtaInp, "RECODE x (1 = 2) JUNK."), "Unexpected text")
     expect_error(rcdOne(dtaInp, "RECODE x."), "at least one pair")
-    expect_error(recode_omv(dtaInp = dtaInp), "requires giving at least one RECODE-command")
+    expect_error(recode_omv(dtaInp), "requires giving at least one RECODE-command")
 
     expect_identical(vldRcd("RECODE x (1 = 2).", varAll), character(0))
     expect_identical(vldRcd("RECODE x y (1 = 2) INTO a b.", varAll), c("a", "b"))
@@ -151,7 +150,110 @@ test_that("recode_omv works", {
     expect_true(chkFle(nmeOut, isZIP = TRUE))
     df4Chk <- read_omv(nmeOut)
     expect_true("ImgCat" %in% names(df4Chk))
-    expect_identical(as.numeric(df4Chk$ImgCat)[!is.na(imgVal)], as.numeric(df4Chk$ImgCat)[!is.na(imgVal)])
+    expect_identical(as.vector(df4Chk$ImgCat)[!is.na(imgVal)], as.vector(df4Chk$ImgCat)[!is.na(imgVal)])
+    unlink(nmeOut)
+
+    # ensure that recode_omv stores recodings into new variables as Transformed variables
+    # ranges that follow one another: only upper bounds (the first match counts)
+    df4Chk <- recode_omv(dtaInp, crrSyn = "RECODE x (LO THRU 2 = 1) (3 THRU 4 = 2) (5 = 3) INTO a.")
+    expect_identical(as.vector(df4Chk$a), c(1, 1, 2, 2, 3, NA))
+    expect_identical(attr(df4Chk$a, "columnType"), "Recoded")
+    expect_identical(attr(df4Chk$a, "formula"), "RECODE(`x`,`x` <= 2,1,`x` <= 4,2,`x` <= 5,3,IFMISS($source, NA, 1),NA)")
+    expect_identical(attr(df4Chk$a, "formulaMessage"), "")
+    expect_identical(attr(df4Chk$a, "transform"), 1L)
+    expect_identical(attr(df4Chk$a, "parentId"), attr(df4Chk$x, "id"))
+    trfLst <- attr(df4Chk, "transforms")
+    expect_length(trfLst, 1)
+    expect_identical(trfLst[[1]]$name, "Transform 1")
+    expect_identical(trfLst[[1]]$id, 1L)
+    expect_identical(trfLst[[1]]$suffix, "")
+    expect_identical(unlist(trfLst[[1]]$formula), c("<= 2", "1", "<= 4", "2", "<= 5", "3", "NA"))
+    expect_identical(trfLst[[1]]$formulaMessage, as.list(rep("", 7)))
+    expect_identical(trfLst[[1]]$measureType, "None")
+    expect_identical(trfLst[[1]]$description, "")
+
+    # several values that follow one another result in one condition; gaps need both bounds
+    df4Chk <- recode_omv(dtaInp, crrSyn = "RECODE x (1, 2 = 7) (3 = 8) INTO a.")
+    expect_identical(unlist(attr(df4Chk, "transforms")[[1]]$formula), c("<= 2", "7", "<= 3", "8", "NA"))
+    df4Chk <- recode_omv(dtaInp, crrSyn = "RECODE x (1 = 7) (3 THRU 4 = 8) INTO a.")
+    expect_identical(unlist(attr(df4Chk, "transforms")[[1]]$formula), c("<= 1", "7", ">= 3 and <= 4", "8", "NA"))
+
+    # comma-separated values: non-adjacent values result in separate conditions with the same new value ...
+    df4Chk <- recode_omv(dtaInp, crrSyn = "RECODE x (1, 3 = 7) (2 = 8) INTO a.")
+    expect_identical(as.vector(df4Chk$a), c(7, 8, 7, NA, NA, NA))
+    expect_identical(unlist(attr(df4Chk, "transforms")[[1]]$formula), c("<= 1", "7", "== 3", "7", "<= 2", "8", "NA"))
+    # ... also if the list doesn't start where the already covered values end
+    df4Chk <- recode_omv(dtaInp, crrSyn = "RECODE x (2, 3 = 7) INTO a.")
+    expect_identical(as.vector(df4Chk$a), c(NA, 7, 7, NA, NA, NA))
+    expect_identical(unlist(attr(df4Chk, "transforms")[[1]]$formula), c("== 2", "7", "== 3", "7", "NA"))
+    # ... adjacent values that follow a range are treated like THRU
+    df4Chk <- recode_omv(dtaInp, crrSyn = "RECODE x (1 THRU 2 = 5) (3, 4 = 6) INTO a.")
+    expect_identical(as.vector(df4Chk$a), c(5, 5, 6, 6, NA, NA))
+    expect_identical(unlist(attr(df4Chk, "transforms")[[1]]$formula), c("<= 2", "5", "<= 4", "6", "NA"))
+
+    # with a condition
+    df4Chk <- recode_omv(dtaInp, crrSyn = "RECODE x (1 = 10) (2 = 20) INTO a.", crrCnd = "v = 1")
+    expect_identical(as.vector(df4Chk$a), c(10, 20, NA, NA, NA, NA))
+    frmLst <- unlist(attr(df4Chk, "transforms")[[1]]$formula)
+    expect_length(frmLst, 5)
+    expect_true(all(grepl("^<= [12] and v == 1$", frmLst[c(1, 3)])))
+    # a condition that is not given as text can't be used
+    df4Chk <- recode_omv(dtaInp, crrSyn = "RECODE x (1 = 10) (2 = 20) INTO a.", crrCnd = dtaInp$v == 1)
+    expect_null(attr(df4Chk$a, "columnType"))
+    expect_null(attr(df4Chk, "transforms"))
+
+    # not possible (but the values are calculated): in place, missing values as old values, ELSE with a value
+    expect_null(attr(recode_omv(dtaInp, crrSyn = "RECODE x (1 = 5).")$x, "columnType"))
+    expect_null(attr(recode_omv(dtaInp, crrSyn = "RECODE x (SYSMIS = 0) (ELSE = COPY) INTO a.")$a, "columnType"))
+    expect_null(attr(recode_omv(dtaInp, crrSyn = "RECODE x (1 = 0) (ELSE = 9) INTO a.")$a, "columnType"))
+    expect_warning(df4Chk <- recode_omv(dtaInp, crrSyn = "RECODE x (1 = 0) (ELSE = 9) INTO a.", frcXfm = TRUE), "can't be expressed")
+    expect_identical(as.vector(df4Chk$a), c(0, 9, 9, 9, 9, 9))
+
+    # several variables with the same specification share the transform
+    df4Chk <- recode_omv(dtaInp = data.frame(p = 1:3, q = 1:3), crrSyn = "RECODE p q (1 = 5) (2 = 6) INTO r s.")
+    expect_length(attr(df4Chk, "transforms"), 1)
+    expect_identical(attr(df4Chk$r, "transform"), attr(df4Chk$s, "transform"))
+    expect_identical(attr(df4Chk$r, "parentId"), attr(df4Chk$p, "id"))
+    expect_identical(attr(df4Chk$s, "parentId"), attr(df4Chk$q, "id"))
+
+    # existing transforms are retained, the id counts up
+    xfmReg <- xfmNew()
+    dtaOld <- dtaInp
+    attr(dtaOld, "transforms") <- list(list(name = "Transform 1", id = 1L, suffix = "", formula = list("MATCH($source, 'a')"),
+                                            formulaMessage = list(""), measureType = "None", description = ""))
+    dtaOld <- rcdOne(dtaOld, "RECODE x (1 = 5) INTO a.", NULL, NULL, xfmReg)
+    dtaOld <- xfmFin(dtaOld, xfmReg)
+    expect_length(attr(dtaOld, "transforms"), 2)
+    expect_identical(attr(dtaOld, "transforms")[[1]]$id, 1L)
+    expect_identical(attr(dtaOld, "transforms")[[2]]$id, 2L)
+    expect_identical(attr(dtaOld, "transforms")[[2]]$name, "Transform 2")
+    expect_identical(attr(dtaOld$a, "transform"), 2L)
+
+    # an existing transform with the same formula is re-used (also from an earlier call), not created anew
+    dtaTwo <- recode_omv(dtaInp, crrSyn = "RECODE x (1 = 5) INTO a.")
+    dtaTwo <- recode_omv(dtaInp = dtaTwo, crrSyn = c("RECODE x (1 = 5) INTO b.", "RECODE x (1 = 6) INTO d."))
+    expect_length(attr(dtaTwo, "transforms"), 2)
+    expect_identical(attr(dtaTwo$a, "transform"), attr(dtaTwo$b, "transform"))
+    expect_identical(attr(dtaTwo$d, "transform"), 2L)
+    expect_identical(attr(dtaTwo, "transforms")[[2]]$name, "Transform 2")
+
+    # long specifications: warning and a normal variable, unless it is enforced
+    lngSyn <- paste0("RECODE x ", paste0("(", 1:101, " = ", 101:201, ")", collapse = " "), " INTO a.")
+    dtaLng <- data.frame(x = 1:101)
+    expect_warning(df4Chk <- recode_omv(dtaInp = dtaLng, crrSyn = lngSyn), "frcXfm")
+    expect_identical(as.vector(df4Chk$a), as.numeric(seq(101, 201)))
+    expect_null(attr(df4Chk$a, "columnType"))
+    expect_null(attr(df4Chk, "transforms"))
+    expect_no_warning(df4Chk <- recode_omv(dtaInp = dtaLng, crrSyn = lngSyn, frcXfm = TRUE))
+    expect_identical(attr(df4Chk$a, "columnType"), "Recoded")
+    expect_length(unlist(attr(df4Chk, "transforms")[[1]]$formula), 203)
+
+    # the Transformed variable survives writing and reading
+    nmeOut <- tempfile(fileext = ".omv")
+    recode_omv(dtaInp, fleOut = nmeOut, crrSyn = "RECODE x (LO THRU 2 = 1) (3 THRU 4 = 2) INTO a.")
+    df4Chk <- read_omv(nmeOut)
+    expect_identical(attr(df4Chk$a, "columnType"), "Recoded")
+    expect_length(attr(df4Chk, "transforms"), 1)
     unlink(nmeOut)
 
     expect_error(recode_omv(fleInp = tempfile(fileext = ".omv"), crrSyn = "RECODE a (2 = 3)."),

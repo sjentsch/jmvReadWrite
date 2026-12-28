@@ -6,6 +6,8 @@
 #' @param crrCnd Condition (default: NULL) that restricts the recoding to certain cases / rows (see Details). Either a
 #'               logical vector (with one entry per row) or a character with a logical expression (e.g., `"Image >
 #'               5"`)
+#' @param frcXfm Whether recoding into a new variable (`INTO`) is stored as a jamovi "Transformed variable" even if the
+#'                specification is long (TRUE / FALSE; default: FALSE; see Details)
 #' @param psvAnl Whether analyses that are contained in the input file shall be transferred to the output file (TRUE /
 #'               FALSE; default: FALSE)
 #' @param ...    Additional arguments passed on to methods; see Details below
@@ -33,6 +35,16 @@
 #' * `crrCnd` restricts the recoding to the rows for which the condition is `TRUE` (equivalent to the use of
 #'   `RECODE` inside `DO IF`...`END IF` in SPSS). Rows for which the condition cannot be evaluated (i.e., `NA`) are
 #'   treated as if the condition was `FALSE`. See [jmvReadWrite::calculate_vars_omv()] (that also accepts several commands of different types in one call) for complete `DO IF`...`END IF`-structures.
+#' * If a variable is recoded into a new variable (`INTO`), and the specification can be expressed as jamovi-formula
+#'   (conditions on the original variable, optionally combined with `crrCnd`), the new variable is stored as a jamovi
+#'   "Transformed variable" (column type "Recoded"; the specification is added to the transforms of the data set, see
+#'   the jamovi menu "Transform"). The values are in any case calculated here and written to the column; before the
+#'   variable is stored as "Transformed", it is checked that jamovi's calculation gives the same values. Recoding in
+#'   place, `SYSMIS` / `MISSING` as old value, and a `crrCnd` that is not given as character are not possible with
+#'   Transformed variables (the values are still recoded). As jamovi recalculates all Transformed variables whenever
+#'   data are changed, long specifications slow jamovi down. If the specification has more than 50 conditions
+#'   (one for each value / range), a warning is issued and the variable is stored as Data variable; `frcXfm = TRUE`
+#'   enforces storing it as Transformed variable.
 #' * The ellipsis-parameter (`...`) can be used to submit arguments / parameters to the functions that are used for
 #'   reading the data. By clicking on the respective function under "See also", you can get a more detailed overview
 #'   over which parameters each of those functions take.
@@ -57,7 +69,7 @@
 #'
 #' @export recode_omv
 #'
-recode_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, crrCnd = NULL, psvAnl = FALSE,
+recode_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, crrCnd = NULL, frcXfm = FALSE, psvAnl = FALSE,
                        usePkg = c("foreign", "haven"), selSet = "", ...) {
 
     if (!is.character(crrSyn) || length(crrSyn) == 0 || !all(nzchar(trimws(crrSyn)))) {
@@ -72,8 +84,14 @@ recode_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, crrCnd = NULL,
     prsSyn(crrSyn, names(dtaFrm), synTyp = "SPSS", vldKnd = "RECODE")
 
     # run the recoding, the condition is evaluated once (before the first command is executed)
+    # (cndTxt: the condition as character if available for storing the recoding as Transformed variable; NA if it
+    # is not available as character, i.e., can't be used in the formula of a Transformed variable)
     selRow <- cndSel(dtaFrm, crrCnd)
-    for (crrRcd in crrSyn) dtaFrm <- rcdOne(dtaFrm, crrRcd, selRow)
+    cndTxt <- if (is.null(crrCnd)) NULL else if (is.character(crrCnd)) crrCnd else NA_character_
+    xfmReg <- xfmNew()
+    for (crrRcd in crrSyn) dtaFrm <- rcdOne(dtaFrm, crrRcd, selRow, cndTxt, xfmReg)
+    # store variables recoded into new variables as Transformed variables (xfmFin; see below)
+    dtaFrm <- xfmFin(dtaFrm, xfmReg, frcXfm)
 
     # rtnDta in globals.R (unified function to either write the data frame or return it)
     rtnDta(dtaFrm = dtaFrm, fleOut = fleOut, psvAnl = psvAnl, dtaInp = dtaInp, ...)
@@ -83,16 +101,18 @@ recode_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, crrCnd = NULL,
 # rcdOne: one RECODE-command (that may consist of several variable lists separated by "/");
 # rcdPrt: one variable list with the specifications; rcdVar: one variable
 
-rcdOne <- function(dtaFrm = NULL, crrRcd = "", selRow = NULL) {
+# (cndTxt, xfmReg: the condition (SPSS-syntax) and a registry for collecting the information that is needed for
+# storing the recoding as Transformed variable, see xfmNew / xfmFin below; both are optional)
+rcdOne <- function(dtaFrm = NULL, crrRcd = "", selRow = NULL, cndTxt = NULL, xfmReg = NULL) {
     if (is.null(selRow)) selRow <- rep(TRUE, nrow(dtaFrm))
     # get rid of the RECODE-keyword and the closing period
     rcdStr <- trimws(sub("\\.$", "", trimws(sub("^RECODE\\s+", "", trimws(crrRcd), ignore.case = TRUE))))
-    for (crrVar in scnTop(rcdStr, "/")) dtaFrm <- rcdPrt(dtaFrm, crrVar, selRow, crrRcd)
+    for (crrVar in scnTop(rcdStr, "/")) dtaFrm <- rcdPrt(dtaFrm, crrVar, selRow, crrRcd, cndTxt, xfmReg)
 
     dtaFrm
 }
 
-rcdPrt <- function(dtaFrm = NULL, crrVar = "", selRow = NULL, crrRcd = "") {
+rcdPrt <- function(dtaFrm = NULL, crrVar = "", selRow = NULL, crrRcd = "", cndTxt = NULL, xfmReg = NULL) {
     allVar <- names(dtaFrm)
     resScn <- rcdScn(crrVar, crrRcd)
     if (length(resScn$grp) == 0) {
@@ -117,7 +137,12 @@ rcdPrt <- function(dtaFrm = NULL, crrVar = "", selRow = NULL, crrRcd = "") {
     }
 
     spcLst <- lapply(resScn$grp, rcdSpc, crrRcd = crrRcd)
-    for (k in seq_along(srcNme)) dtaFrm <- rcdVar(dtaFrm, srcNme[k], tgtNme[k], spcLst, selRow, crrRcd)
+    for (k in seq_along(srcNme)) {
+        dtaFrm <- rcdVar(dtaFrm, srcNme[k], tgtNme[k], spcLst, selRow, crrRcd)
+        if (!is.null(xfmReg)) {
+            xfmReg$ent[[length(xfmReg$ent) + 1]] <- list(src = srcNme[k], tgt = tgtNme[k], spc = spcLst, cnd = cndTxt)
+        }
+    }
 
     dtaFrm
 }
@@ -356,4 +381,235 @@ rcdSpc <- function(spcTxt = "", crrRcd = "") {
     if (length(itmLst) == 0) stop(sprintf("No old value in (%s):\n \"%s\"\n\n", spcTxt, crrRcd))
 
     list(itm = itmLst, new = newVal)
+}
+
+# =================================================================================================
+# storing a recoding (into a new variable) as jamovi "Transformed variable": (1) the column gets the attributes
+# columnType = "Recoded", formula = RECODE(...), formulaMessage, parentId (id of the original variable) and transform
+# (id of the transform), (2) the attribute "transforms" of the data set gets a new entry (a list with name, id, suffix,
+# formula, formulaMessage, measureType, description; as in the file that jamovi exports for transforms), (3) the values
+# are calculated here (rcdVar). The formula of a transform is a list: condition 1, value 1, condition 2, value 2, ...,
+# else-value. Each condition begins with an operator (it is applied to the original variable; e.g., "<= 45 and Gender ==
+# 1"), the first condition that is fulfilled determines the value. A recoding is only stored as Transformed variable
+# if jamovi's calculation (nested in xfmEvl) gives the same values as the ones calculated here.
+
+# above this number of conditions, jamovi would be slowed down too much (unless frcXfm = TRUE)
+xfmLim <- 100
+
+# registry (environment, so that it can be filled by rcdOne): ent - the recodings, bad - variables that are changed by
+# other commands (calculate_vars_omv)
+xfmNew <- function() {
+    xfmReg <- new.env()
+    xfmReg$ent <- list()
+    xfmReg$bad <- character(0)
+
+    xfmReg
+}
+
+fmtNum <- function(crrNum = 0) format(crrNum, digits = 15, scientific = FALSE, trim = TRUE)
+
+# the conditions and values for one original variable (one recoding or a sequence of them, as the branches of
+# DO IF ... ELSE IF ... END IF), NULL if this isn't possible. drpLow: lower bounds of ranges are dropped if all smaller
+# values are covered by earlier conditions ("<= 45" instead of ">= 0 and <= 45"; the first match counts)
+xfmPrs <- function(dtaFrm = NULL, srcNme = "", srcVal = NULL, entLst = list(), drpLow = TRUE) {
+    srcChr <- is.character(srcVal)
+    nRow   <- length(srcVal)
+    srcNnA <- srcVal[!is.na(srcVal)]
+    # are all values integers (then, after a value / range up to n, n + 1 is the next one)
+    stpInt <- if (!srcChr && all(srcNnA == round(srcNnA))) 1 else 0
+    prsLst <- list()
+    elsRes <- list(txt = "NA", knd = "sys", val = NA)
+    for (i in seq_along(entLst)) {
+        crrEnt <- entLst[[i]]
+        cndFor <- NULL
+        cndMsk <- rep(TRUE, nRow)
+        if (!is.null(crrEnt$cnd)) {
+            if (is.na(crrEnt$cnd)) return(NULL)
+            cndFor <- cndFml(dtaFrm, crrEnt$cnd)
+            if (is.null(cndFor)) return(NULL)
+            cndMsk <- cndSel(dtaFrm, crrEnt$cnd)
+            if (grepl("\\bor\\b", cndFor)) cndFor <- paste0("(", cndFor, ")")
+        }
+        # everything up to cvr is covered by earlier conditions of this recoding
+        cvr <- if (srcChr || length(srcNnA) == 0) -Inf else min(srcNnA) - stpInt
+        for (crrSpc in crrEnt$spc) {
+            newKnd <- crrSpc$new$knd
+            newVal <- if (newKnd %in% c("num", "str")) crrSpc$new$val else NA
+            if (newKnd == "str" && grepl("['\\\\]", newVal)) return(NULL)
+            newTxt <- switch(newKnd, num = fmtNum(newVal), str = paste0("'", newVal, "'"), cpy = "$source", "NA")
+            spcStr <- length(prsLst)
+            for (crrItm in crrSpc$itm) {
+                typ <- crrItm$typ
+                if (typ == "els") {
+                    # ELSE with a missing value as result doesn't change anything; otherwise, it is the else-value of the
+                    # transform and only possible in the last command and if there is no condition
+                    if (!newKnd %in% c("sys", "mis")) {
+                        if (i < length(entLst) || !is.null(crrEnt$cnd) || length(crrSpc$itm) > 1) return(NULL)
+                        elsRes <- list(txt = newTxt, knd = newKnd, val = newVal)
+                    }
+                    break
+                }
+                if (typ == "num" && !srcChr) {
+                    if (drpLow && stpInt == 1 && crrItm$val == cvr + 1) {
+                        crrOpr <- list(txt = paste("<=", fmtNum(crrItm$val)), knd = "le", hi = crrItm$val)
+                        cvr <- crrItm$val
+                    } else {
+                        crrOpr <- list(txt = paste("==", fmtNum(crrItm$val)), knd = "eq", val = crrItm$val)
+                    }
+                } else if (typ == "str" && srcChr) {
+                    if (grepl("['\\\\]", crrItm$val)) return(NULL)
+                    crrOpr <- list(txt = paste0("== '", crrItm$val, "'"), knd = "eq", val = crrItm$val)
+                } else if (typ == "rng" && !srcChr) {
+                    lo <- crrItm$lo
+                    hi <- crrItm$hi
+                    if (is.infinite(lo) && is.infinite(hi)) return(NULL)
+                    cntLow <- is.infinite(lo) || (drpLow && lo <= cvr + stpInt)
+                    if (is.infinite(hi)) {
+                        crrOpr <- list(txt = paste(">=", fmtNum(lo)), knd = "ge", lo = lo)
+                        if (cntLow) cvr <- Inf
+                    } else if (cntLow) {
+                        crrOpr <- list(txt = paste("<=", fmtNum(hi)), knd = "le", hi = hi)
+                        cvr <- max(cvr, hi)
+                    } else {
+                        crrOpr <- list(txt = paste(">=", fmtNum(lo), "and <=", fmtNum(hi)), knd = "rg", lo = lo, hi = hi)
+                    }
+                } else {
+                    # missing values as old values (or a value that doesn't fit to the variable)
+                    return(NULL)
+                }
+                crrMsk <- switch(crrOpr$knd, le = srcVal <= crrOpr$hi, ge = srcVal >= crrOpr$lo,
+                                 rg = srcVal >= crrOpr$lo & srcVal <= crrOpr$hi, eq = srcVal == crrOpr$val)
+                crrMsk <- (crrMsk %in% TRUE) & cndMsk
+                # several values / ranges of one specification that follow one another (e.g., 140, 141 = 67) result in
+                # one condition (the last one: "<= 141"), because the first match counts
+                if (length(prsLst) > spcStr && crrOpr$knd == "le" && prsLst[[length(prsLst)]]$knd == "le" &&
+                    crrOpr$hi >= prsLst[[length(prsLst)]]$hi) {
+                    prsLst[[length(prsLst)]] <- NULL
+                }
+                prsLst[[length(prsLst) + 1]] <- list(cnd = paste0(crrOpr$txt, if (is.null(cndFor)) "" else paste0(" and ", cndFor)),
+                                                     val = newTxt, msk = crrMsk, knd = crrOpr$knd, hi = crrOpr$hi,
+                                                     vKd = newKnd, vVl = newVal)
+            }
+            # everything after ELSE is never reached
+            if (any(vapply(crrSpc$itm, function(x) x$typ == "els", logical(1)))) break
+        }
+    }
+
+    list(prs = prsLst, els = elsRes)
+}
+
+# the values that jamovi calculates for the conditions in xfmPrs: the first condition that is fulfilled determines the
+# value, missing values in the original variable stay missing, and all other values get the else-value
+xfmEvl <- function(prsRes = NULL, srcVal = NULL) {
+    outVal <- rep(NA, length(srcVal))
+    fndVal <- rep(FALSE, length(srcVal))
+    for (crrPrs in prsRes$prs) {
+        crrSel <- crrPrs$msk & !fndVal
+        outVal[crrSel] <- if (crrPrs$vKd == "cpy") srcVal[crrSel] else crrPrs$vVl
+        fndVal <- fndVal | crrSel
+    }
+    crrSel <- !fndVal & !is.na(srcVal)
+    outVal[crrSel] <- if (prsRes$els$knd == "cpy") srcVal[crrSel] else prsRes$els$val
+
+    outVal
+}
+
+xfmSme <- function(valA = NULL, valB = NULL) {
+    length(valA) == length(valB) && identical(is.na(valA), is.na(valB)) && all(valA[!is.na(valA)] == valB[!is.na(valB)])
+}
+
+# conditions / values for storing a recoding as Transformed variable: list(frm = formula of the transform, ...) or NULL
+xfmBld <- function(dtaFrm = NULL, srcNme = "", tgtNme = "", entLst = list()) {
+    srcVal <- cnvInp(dtaFrm[[srcNme]])
+    tgtVal <- cnvInp(dtaFrm[[tgtNme]])
+    for (drpLow in c(TRUE, FALSE)) {
+        prsRes <- xfmPrs(dtaFrm, srcNme, srcVal, entLst, drpLow)
+        if (is.null(prsRes)) return(NULL)
+        if (xfmSme(xfmEvl(prsRes, srcVal), tgtVal)) {
+            return(c(unlist(lapply(prsRes$prs, function(x) c(x$cnd, x$val))), prsRes$els$txt))
+        }
+    }
+
+    NULL
+}
+
+# make sure that all columns have unique ids (as attribute "id"; parentId needs to refer to them)
+xfmIds <- function(dtaFrm = NULL) {
+    idVec <- vapply(dtaFrm, function(x) {
+        crrId <- suppressWarnings(as.integer(attr(x, "id")[1]))
+        if (length(crrId) == 0) NA_integer_ else crrId
+    }, integer(1))
+    if (anyDuplicated(idVec[!is.na(idVec)]) > 0) idVec[] <- NA_integer_
+    misPos <- which(is.na(idVec))
+    idVec[misPos] <- max(0L, idVec, na.rm = TRUE) + seq_along(misPos)
+    for (i in seq_along(dtaFrm)) attr(dtaFrm[[i]], "id") <- idVec[i]
+
+    dtaFrm
+}
+
+# store the recodings that are registered in xfmReg as Transformed variables (if possible and reasonable)
+xfmFin <- function(dtaFrm = NULL, xfmReg = NULL, frcXfm = FALSE) {
+    if (is.null(xfmReg) || length(xfmReg$ent) == 0) return(dtaFrm)
+
+    bldLst <- list()
+    for (tgtNme in unique(vapply(xfmReg$ent, function(x) x$tgt, character(1)))) {
+        entLst <- Filter(function(x) identical(x$tgt, tgtNme), xfmReg$ent)
+        srcNme <- entLst[[1]]$src
+        # not possible: recoding in place, several original variables, or target changed by another command
+        if (identical(srcNme, tgtNme) || tgtNme %in% xfmReg$bad ||
+            !all(vapply(entLst, function(x) identical(x$src, srcNme), logical(1)))) next
+        nCnd <- sum(vapply(entLst, function(x) sum(vapply(x$spc, function(y) length(y$itm), numeric(1))), numeric(1)))
+        if (nCnd > xfmLim && !frcXfm) {
+            warning(sprintf(paste0("Variable \"%s\" is recoded using %d conditions. Storing this as a Transformed variable in jamovi would ",
+                                   "slow jamovi down considerably (all calculations are repeated whenever data are changed). Therefore, ",
+                                   "the values are stored as a Data variable. Use frcXfm = TRUE to enforce storing it as Transformed ",
+                                   "variable."), tgtNme, nCnd))
+            next
+        }
+        frmTrf <- xfmBld(dtaFrm, srcNme, tgtNme, entLst)
+        if (is.null(frmTrf)) {
+            if (frcXfm) {
+                warning(sprintf(paste0("The recoding into variable \"%s\" can't be expressed as Transformed variable in jamovi (or gives ",
+                                       "different results); the values are stored as a Data variable."), tgtNme))
+            }
+            next
+        }
+        bldLst[[tgtNme]] <- list(src = srcNme, frm = frmTrf)
+    }
+    if (length(bldLst) == 0) return(dtaFrm)
+
+    # existing transforms (e.g., from the input file) are retained and re-used if one has the same formula (and
+    # measureType "None"); otherwise, a new one is appended (the id counts up)
+    dtaFrm <- xfmIds(dtaFrm)
+    trfAll <- attr(dtaFrm, "transforms")
+    if (!is.list(trfAll)) trfAll <- list()
+    nxtId  <- max(0L, as.integer(unlist(lapply(trfAll, function(x) x$id))))
+    for (tgtNme in names(bldLst)) {
+        crrBld <- bldLst[[tgtNme]]
+        trfPos <- which(vapply(trfAll, function(x) identical(unlist(x$formula), crrBld$frm) && identical(x$measureType, "None"), logical(1)))[1]
+        if (is.na(trfPos)) {
+            nxtId <- nxtId + 1L
+            trfAll[[length(trfAll) + 1]] <- list(name = paste("Transform", length(trfAll) + 1), id = nxtId, suffix = "",
+                                                 formula = as.list(crrBld$frm),
+                                                 formulaMessage = as.list(rep("", length(crrBld$frm))),
+                                                 measureType = "None", description = "")
+            trfPos <- length(trfAll)
+        }
+        crrFrm <- crrBld$frm
+        nPair  <- (length(crrFrm) - 1) %/% 2
+        fmlPrt <- character(0)
+        for (k in seq_len(nPair)) fmlPrt <- c(fmlPrt, paste0("`", crrBld$src, "` ", crrFrm[2 * k - 1]), crrFrm[2 * k])
+        fmlStr <- paste0("RECODE(`", crrBld$src, "`,", paste(c(fmlPrt, "IFMISS($source, NA, 1)", crrFrm[length(crrFrm)]), collapse = ","), ")")
+
+        crrCol <- dtaFrm[[tgtNme]]
+        attr(crrCol, "columnType")     <- "Recoded"
+        attr(crrCol, "formula")        <- fmlStr
+        attr(crrCol, "formulaMessage") <- ""
+        attr(crrCol, "parentId")       <- attr(dtaFrm[[crrBld$src]], "id")
+        attr(crrCol, "transform")      <- trfAll[[trfPos]]$id
+        dtaFrm[[tgtNme]] <- crrCol
+    }
+    attr(dtaFrm, "transforms") <- trfAll
+
+    dtaFrm
 }

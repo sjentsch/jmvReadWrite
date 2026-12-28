@@ -47,6 +47,7 @@
 <span>  fleOut <span class="op">=</span> <span class="st">""</span>,</span>
 <span>  crrSyn <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  crrCnd <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  frcXfm <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  psvAnl <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  usePkg <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"foreign"</span>, <span class="st">"haven"</span><span class="op">)</span>,</span>
 <span>  selSet <span class="op">=</span> <span class="st">""</span>,</span>
@@ -75,6 +76,11 @@ default: ""); if empty, the resulting data frame is returned instead.</p></dd>
 <dt id="arg-crrcnd">crrCnd<a class="anchor" aria-label="anchor" href="#arg-crrcnd"></a></dt>
 <dd><p>Condition (default: NULL) that restricts the recoding to certain cases / rows (see Details). Either a
 logical vector (with one entry per row) or a character with a logical expression (e.g., <code>"Image &gt; 5"</code>)</p></dd>
+
+
+<dt id="arg-frcxfm">frcXfm<a class="anchor" aria-label="anchor" href="#arg-frcxfm"></a></dt>
+<dd><p>Whether recoding into a new variable (<code>INTO</code>) is stored as a jamovi "Transformed variable" even if the
+specification is long (TRUE / FALSE; default: FALSE; see Details)</p></dd>
 
 
 <dt id="arg-psvanl">psvAnl<a class="anchor" aria-label="anchor" href="#arg-psvanl"></a></dt>
@@ -123,7 +129,18 @@ variables only into strings; in order to change the type, use <code>INTO</code>.
 strings. Attributes (e.g., labels) of recoded variables are not retained.</p></li>
 <li><p><code>crrCnd</code> restricts the recoding to the rows for which the condition is <code>TRUE</code> (equivalent to the use of
 <code>RECODE</code> inside <code>DO IF</code>...<code>END IF</code> in SPSS). Rows for which the condition cannot be evaluated (i.e., <code>NA</code>) are
-treated as if the condition was <code>FALSE</code>. See <code><a href="calculate_vars_omv.html">calculate_vars_omv()</a></code> (that also accepts several commands of different types in one call) for complete <code>DO IF</code>...<code>END IF</code>-structures.</p></li>
+treated as if the condition was <code>FALSE</code>. See <code><a href="calculate_vars_omv.html">calculate_vars_omv()</a></code> (that also accepts several
+commands of different types in one call) for complete <code>DO IF</code>...<code>END IF</code>-structures.</p></li>
+<li><p>If a variable is recoded into a new variable (<code>INTO</code>), and the specification can be expressed as jamovi-formula
+(conditions on the original variable, optionally combined with <code>crrCnd</code>), the new variable is stored as a jamovi
+"Transformed variable" (column type "Recoded"; the specification is added to the transforms of the data set, see
+the jamovi menu "Transform"). The values are in any case calculated here and written to the column; before the
+variable is stored as "Transformed", it is checked that jamovi's calculation gives the same values. Recoding in
+place, <code>SYSMIS</code> / <code>MISSING</code> as old value, and a <code>crrCnd</code> that is not given as character are not possible with
+Transformed variables (the values are still recoded). As jamovi recalculates all Transformed variables whenever
+data are changed, long specifications slow jamovi down. If the specification has more than 50 conditions
+(one for each value / range), a warning is issued and the variable is stored as Data variable; <code>frcXfm = TRUE</code>
+enforces storing it as Transformed variable.</p></li>
 <li><p>The ellipsis-parameter (<code>...</code>) can be used to submit arguments / parameters to the functions that are used for
 reading the data. By clicking on the respective function under "See also", you can get a more detailed overview
 over which parameters each of those functions take.</p></li>

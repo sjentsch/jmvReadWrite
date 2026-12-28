@@ -46,6 +46,7 @@ statistical spreadsheet 'jamovi' (<a href="https://www.jamovi.org" class="extern
 <span>  dtaInp <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  fleOut <span class="op">=</span> <span class="st">""</span>,</span>
 <span>  crrSyn <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  frcXfm <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  psvAnl <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  usePkg <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"foreign"</span>, <span class="st">"haven"</span><span class="op">)</span>,</span>
 <span>  selSet <span class="op">=</span> <span class="st">""</span>,</span>
@@ -69,6 +70,11 @@ default: ""); if empty, the resulting data frame is returned instead.</p></dd>
 
 <dt id="arg-crrsyn">crrSyn<a class="anchor" aria-label="anchor" href="#arg-crrsyn"></a></dt>
 <dd><p>Character (vector) with SPSS-syntax (see Details)</p></dd>
+
+
+<dt id="arg-frcxfm">frcXfm<a class="anchor" aria-label="anchor" href="#arg-frcxfm"></a></dt>
+<dd><p>Whether <code>RECODE</code> into a new variable is stored as a jamovi "Transformed variable" even if the
+specification is long (TRUE / FALSE; default: FALSE; see <code><a href="recode_omv.html">recode_omv()</a></code>)</p></dd>
 
 
 <dt id="arg-psvanl">psvAnl<a class="anchor" aria-label="anchor" href="#arg-psvanl"></a></dt>
@@ -118,6 +124,11 @@ row), the row is skipped for the remainder of the structure (including <code>ELS
 and all variables have to exist in the data or to be created by an earlier command (<code>COMPUTE</code>, or <code>INTO</code> in
 <code>RECODE</code>).</p></li>
 <li><p>The commands are executed in the order in which they are given.</p></li>
+<li><p><code>RECODE</code> into a new variable (<code>INTO</code>) is stored as jamovi "Transformed variable" if possible (see
+<code><a href="recode_omv.html">recode_omv()</a></code>). If several <code>RECODE</code>-commands inside a <code>DO IF</code> ... <code>END IF</code> structure recode the same
+variable into the same new variable, their specifications are combined (each condition is extended by the condition
+of the branch, e.g., <code>&lt;= 45 and Gender == 1 and Age &gt;= 16</code>). Long specifications are not stored as Transformed
+variable (a warning is issued) unless <code>frcXfm = TRUE</code>.</p></li>
 <li><p>The ellipsis-parameter (<code>...</code>) can be used to submit arguments / parameters to the functions that are used for
 reading the data. By clicking on the respective function under "See also", you can get a more detailed overview
 over which parameters each of those functions take.</p></li>

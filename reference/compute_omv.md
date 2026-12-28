@@ -93,11 +93,43 @@ calculated variable(s)
   values are calculated (and stored) but the variable is a normal data
   variable.
 
+- The formula is written in the syntax of jamovi (`and`, `or`, `not`,
+  `%` for modulo, `//` for integer division, `b ^ 2`), which is also
+  accepted in the input. SPSS-functions are replaced by jamovi-functions
+  (if the result is the same): `RANGE(x, 5, 6)` by
+  `IF(x >= 5 and x <= 6, 1, 0)`, `ANY(x, 1, 2)` by
+  `IF(x == 1 or x == 2, 1, 0)`, `MISSING(x)` / `SYSMIS(x)` by
+  `IFMISS(x, 1, 0)`, `NVALID` by `COUNT`, `NMISS` by the number of
+  variables minus `COUNT`, `MOD` by `%`, `TRUNC` by `INT`, `RND` by
+  `INT` and `IF`, `CONCAT` by `+`, `MEDIAN` by `MED`, `CFVAR` by
+  `STDEV / MEAN`, `MEAN.n` / `SUM.n` by `MEAN` / `SUM` with
+  `min_valid = n`, `LG10` by `LOG10`, `SD` by `STDEV`, `VARIANCE` by
+  `VAR`, `LAG` by `OFFSET`, `NUMBER` / `STRING` (without format) by
+  `VALUE` / `TEXT`, and the random number functions (e.g., `RV.NORMAL`)
+  by `NORM`, `UNIF`, `GAMMA`, and `BETA`. Functions without an
+  equivalent in jamovi (e.g., `SD.n`, `MIN.n`, `LOWER`, `SUBSTR`,
+  `CDF.NORMAL`) are calculated, but the variable is a normal data
+  variable. A new variable that is calculated for certain rows
+  (`crrCnd`, or `IF`) is stored as formula `IF(condition, expression)`.
+
+- Factors (e.g., in jamovi-files) are converted to numbers (using
+  [`jmvcore::toNumeric`](https://rdrr.io/pkg/jmvcore/man/toNumeric.html),
+  if the package is installed), except for those that are used as text:
+  as arguments of functions for text (e.g., `CONTAINS`, `SPLIT`,
+  `VALUE`, `DATEVALUE`, `TEXT`, `CONCAT`), that are concatenated
+  (`x + "_" + y`), or that are compared with text (`x == "a"`). For
+  those, the labels of the factor are used (this is decided for each
+  variable separately).
+
 - Only functions from a fixed list (the jamovi- and SPSS-functions that
   are implemented) and the usual arithmetic, relational and logical
   operators are executed; arbitrary R code is not evaluated.
-  SPSS-functions that are not implemented (e.g., date and time
-  functions, or some distributions) throw an error.
+  SPSS-functions that are not implemented (e.g., SPSS date and time
+  functions, or some distributions) throw an error. The jamovi-functions
+  (including `DATE`, `DATEVALUE`, `COUNT`, `MED`, `VMAD`, and `VMADR`)
+  are implemented to give the same results as in jamovi; `VBOXCOXLAMBDA`
+  (and `BOXCOX` without lambda) is only numerically close to jamovi's
+  (Python) result.
 
 - `crrCnd` restricts the calculation to the rows for which the condition
   is `TRUE` (equivalent to `DO IF` or `IF` in SPSS). In the other rows,

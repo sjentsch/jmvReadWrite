@@ -11,6 +11,7 @@ calculate_vars_omv(
   dtaInp = NULL,
   fleOut = "",
   crrSyn = NULL,
+  frcXfm = FALSE,
   psvAnl = FALSE,
   usePkg = c("foreign", "haven"),
   selSet = "",
@@ -35,6 +36,13 @@ calculate_vars_omv(
 - crrSyn:
 
   Character (vector) with SPSS-syntax (see Details)
+
+- frcXfm:
+
+  Whether `RECODE` into a new variable is stored as a jamovi
+  "Transformed variable" even if the specification is long (TRUE /
+  FALSE; default: FALSE; see
+  [`recode_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/recode_omv.md))
 
 - psvAnl:
 
@@ -106,6 +114,16 @@ calculated and recoded variable(s)
   or `INTO` in `RECODE`).
 
 - The commands are executed in the order in which they are given.
+
+- `RECODE` into a new variable (`INTO`) is stored as jamovi "Transformed
+  variable" if possible (see
+  [`recode_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/recode_omv.md)).
+  If several `RECODE`-commands inside a `DO IF` ... `END IF` structure
+  recode the same variable into the same new variable, their
+  specifications are combined (each condition is extended by the
+  condition of the branch, e.g., `<= 45 and Gender == 1 and Age >= 16`).
+  Long specifications are not stored as Transformed variable (a warning
+  is issued) unless `frcXfm = TRUE`.
 
 - The ellipsis-parameter (`...`) can be used to submit arguments /
   parameters to the functions that are used for reading the data. By

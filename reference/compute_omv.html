@@ -114,9 +114,26 @@ order in which they are given.</p></li>
 <li><p>If all functions that are used in a command are available in jamovi, the variable is created as a "Computed
 variable" and the formula is stored (using the jamovi-syntax) in the output file. Otherwise, the values are
 calculated (and stored) but the variable is a normal data variable.</p></li>
+<li><p>The formula is written in the syntax of jamovi (<code>and</code>, <code>or</code>, <code>not</code>, <code>%</code> for modulo, <code>//</code> for integer division,
+<code>b ^ 2</code>), which is also accepted in the input. SPSS-functions are replaced by jamovi-functions (if the result is
+the same): <code>RANGE(x, 5, 6)</code> by <code>IF(x &gt;= 5 and x &lt;= 6, 1, 0)</code>, <code>ANY(x, 1, 2)</code> by <code>IF(x == 1 or x == 2, 1, 0)</code>,
+<code>MISSING(x)</code> / <code>SYSMIS(x)</code> by <code>IFMISS(x, 1, 0)</code>, <code>NVALID</code> by <code>COUNT</code>, <code>NMISS</code> by the number of variables minus
+<code>COUNT</code>, <code>MOD</code> by <code>%</code>, <code>TRUNC</code> by <code>INT</code>, <code>RND</code> by <code>INT</code> and <code>IF</code>, <code>CONCAT</code> by <code>+</code>, <code>MEDIAN</code> by <code>MED</code>, <code>CFVAR</code> by
+<code>STDEV / MEAN</code>, <code>MEAN.n</code> / <code>SUM.n</code> by <code>MEAN</code> / <code>SUM</code> with <code>min_valid = n</code>, <code>LG10</code> by <code>LOG10</code>, <code>SD</code> by <code>STDEV</code>,
+<code>VARIANCE</code> by <code>VAR</code>, <code>LAG</code> by <code>OFFSET</code>, <code>NUMBER</code> / <code>STRING</code> (without format) by <code>VALUE</code> / <code>TEXT</code>, and the random
+number functions (e.g., <code>RV.NORMAL</code>) by <code>NORM</code>, <code>UNIF</code>, <code>GAMMA</code>, and <code>BETA</code>. Functions without an equivalent in
+jamovi (e.g., <code>SD.n</code>, <code>MIN.n</code>, <code>LOWER</code>, <code>SUBSTR</code>, <code>CDF.NORMAL</code>) are calculated, but the variable is a normal data
+variable. A new variable that is calculated for certain rows (<code>crrCnd</code>, or <code>IF</code>) is stored as formula
+<code>IF(condition, expression)</code>.</p></li>
+<li><p>Factors (e.g., in jamovi-files) are converted to numbers (using <code><a href="https://rdrr.io/pkg/jmvcore/man/toNumeric.html" class="external-link">jmvcore::toNumeric</a></code>, if the package is installed),
+except for those that are used as text: as arguments of functions for text (e.g., <code>CONTAINS</code>, <code>SPLIT</code>, <code>VALUE</code>,
+<code>DATEVALUE</code>, <code>TEXT</code>, <code>CONCAT</code>), that are concatenated (<code>x + "_" + y</code>), or that are compared with text (<code>x == "a"</code>).
+For those, the labels of the factor are used (this is decided for each variable separately).</p></li>
 <li><p>Only functions from a fixed list (the jamovi- and SPSS-functions that are implemented) and the usual arithmetic,
 relational and logical operators are executed; arbitrary R code is not evaluated. SPSS-functions that are not
-implemented (e.g., date and time functions, or some distributions) throw an error.</p></li>
+implemented (e.g., SPSS date and time functions, or some distributions) throw an error. The jamovi-functions
+(including <code>DATE</code>, <code>DATEVALUE</code>, <code>COUNT</code>, <code>MED</code>, <code>VMAD</code>, and <code>VMADR</code>) are implemented to give the same results as
+in jamovi; <code>VBOXCOXLAMBDA</code> (and <code>BOXCOX</code> without lambda) is only numerically close to jamovi's (Python) result.</p></li>
 <li><p><code>crrCnd</code> restricts the calculation to the rows for which the condition is <code>TRUE</code> (equivalent to <code>DO IF</code> or <code>IF</code>
 in SPSS). In the other rows, the existing values of the variable are retained (or it is missing, if the variable
 is new). Rows for which the condition cannot be evaluated (i.e., <code>NA</code>) are treated as if the condition was

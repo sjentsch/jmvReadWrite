@@ -11,6 +11,7 @@ recode_omv(
   fleOut = "",
   crrSyn = NULL,
   crrCnd = NULL,
+  frcXfm = FALSE,
   psvAnl = FALSE,
   usePkg = c("foreign", "haven"),
   selSet = "",
@@ -41,6 +42,12 @@ recode_omv(
   Condition (default: NULL) that restricts the recoding to certain cases
   / rows (see Details). Either a logical vector (with one entry per row)
   or a character with a logical expression (e.g., `"Image > 5"`)
+
+- frcXfm:
+
+  Whether recoding into a new variable (`INTO`) is stored as a jamovi
+  "Transformed variable" even if the specification is long (TRUE /
+  FALSE; default: FALSE; see Details)
 
 - psvAnl:
 
@@ -107,6 +114,23 @@ recoded variable(s)
   [`calculate_vars_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/calculate_vars_omv.md)
   (that also accepts several commands of different types in one call)
   for complete `DO IF`...`END IF`-structures.
+
+- If a variable is recoded into a new variable (`INTO`), and the
+  specification can be expressed as jamovi-formula (conditions on the
+  original variable, optionally combined with `crrCnd`), the new
+  variable is stored as a jamovi "Transformed variable" (column type
+  "Recoded"; the specification is added to the transforms of the data
+  set, see the jamovi menu "Transform"). The values are in any case
+  calculated here and written to the column; before the variable is
+  stored as "Transformed", it is checked that jamovi's calculation gives
+  the same values. Recoding in place, `SYSMIS` / `MISSING` as old value,
+  and a `crrCnd` that is not given as character are not possible with
+  Transformed variables (the values are still recoded). As jamovi
+  recalculates all Transformed variables whenever data are changed, long
+  specifications slow jamovi down. If the specification has more than 50
+  conditions (one for each value / range), a warning is issued and the
+  variable is stored as Data variable; `frcXfm = TRUE` enforces storing
+  it as Transformed variable.
 
 - The ellipsis-parameter (`...`) can be used to submit arguments /
   parameters to the functions that are used for reading the data. By

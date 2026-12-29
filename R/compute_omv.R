@@ -719,16 +719,15 @@ cmpFcn <- function(nRow = 1L) {
         COS      = function(x) cos(x),
         ARSIN    = function(x) suppressWarnings(asin(x)),
         ARTAN    = function(x) atan(x),
-        BOXCOX   = function(x, lmbda = NULL) {
-            if (is.null(lmbda)) lmbda <- bcxLmb(x)
-            lmbda  <- rep_len(lmbda, length(x))
-            crrRes <- ifelse(lmbda == 0, suppressWarnings(log(x)), (x ^ lmbda - 1) / lmbda)
-            crrRes[(x == 0 & lmbda < 0) %in% TRUE] <- -Inf
+        BOXCOX   = function(x, lmb = NULL) {
+            if (is.null(lmb)) lmb <- bcxLmb(x)
+            lmb  <- rep_len(lmb, length(x))
+            crrRes <- ifelse(lmb == 0, suppressWarnings(log(x)), (x ^ lmb - 1) / lmb)
+            crrRes[(x == 0 & lmb < 0) %in% TRUE] <- -Inf
             crrRes[(x < 0) %in% TRUE] <- NaN
             crrRes
         },
         VBOXCOXLAMBDA = function(x, group_by = 0) grpFcn(x, group_by, bcxLmb),
-        # logical functions, handling of missing values
         IF       = function(expr, yes = 1, no = NA) ifelse(rep_len(as.logical(expr), nRow), yes, no),
         IFMISS   = function(x, yes = 1, no = NA) {
             # jamovi: empty text is also treated as missing
@@ -755,8 +754,8 @@ cmpFcn <- function(nRow = 1L) {
         },
         MISSING  = function(x) as.numeric(is.na(x)),
         SYSMIS   = function(x) as.numeric(is.na(x)),
-        NMISS    = function(...) as.numeric(rowSums(is.na(cbind(...)))),
-        NVALID   = function(...) as.numeric(rowSums(!is.na(cbind(...)))),
+        NMISS    = function(...) as.integer(rowSums(is.na(cbind(...)))),
+        NVALID   = function(...) as.integer(rowSums(!is.na(cbind(...)))),
         # row-wise statistics
         MEAN     = function(..., ignore_missing = 0, min_valid = 0) rowFcn(mean,          list(...), ignore_missing, min_valid),
         SUM      = function(..., ignore_missing = 0, min_valid = 0) rowFcn(sum,           list(...), ignore_missing, min_valid, 0),

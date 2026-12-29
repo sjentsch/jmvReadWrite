@@ -343,6 +343,13 @@ test_that("recode_omv works", {
     expect_no_error(rcdOne(dtaInp, paste0("RECODE x ", srsSpc(c(1.5, 2:7, 77, 8:12)), " INTO a.")))
     expect_no_error(rcdOne(dtaInp, "RECODE x (LO THRU 2 = 1) (3 THRU 4 = 2) (5 THRU 6 = 3) (7 THRU HI = 4) INTO a."))
     expect_no_error(rcdSrs(list(), "RECODE x"))
+    # no series (less than five steps without a gap): even a value that is out of order isn't an error
+    expect_no_error(rcdOne(dtaInp, paste0("RECODE x ", srsSpc(c(1, 3, 5, 7, 9, 11, 13)), " INTO a.")))
+    expect_no_error(rcdOne(dtaInp, paste0("RECODE x ", srsSpc(c(1, 3, 5, 77, 9, 11, 13)), " INTO a.")))
+    # a range that breaks the succession is reported as range
+    expect_error(rcdOne(dtaInp, paste0("RECODE x (1 = 1) (2 = 2) (3 = 3) (4 = 4) (5 = 5) (6 = 6) (70 THRU 71 = 7) ",
+                                       "(8 = 8) (9 = 9) (10 = 10) (11 = 11) (12 = 12).")),
+                 "\"70 THRU 71\" breaks the succession.*up to 6.*from 8")
 
     expect_error(recode_omv(fleInp = tempfile(fileext = ".omv"), crrSyn = "RECODE a (2 = 3)."),
                  regexp = "Please use the argument dtaInp instead of fleInp\\.")

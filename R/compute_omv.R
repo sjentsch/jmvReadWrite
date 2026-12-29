@@ -401,7 +401,7 @@ jmvCnv <- function(crrExp = NULL, cnvInf = NULL) {
     # combine several terms with a logical operator (e.g., a | b | c)
     cmbOpr <- function(oprNme, trmLst) Reduce(function(x, y) mkCll(oprNme, x, y), trmLst)
     # not all of the (unnamed) arguments may be named arguments
-    allPos <- all(!nzchar(argNme))
+    allPos <- !any(nzchar(argNme))
     vldNum <- function(crrVal) is.numeric(crrVal) && length(crrVal) == 1 && !is.na(crrVal)
 
     if        (allPos && fcnNme == "MOD" && nArg == 2) {

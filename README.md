@@ -263,12 +263,26 @@ with data management tasks that are frequently required:
 - [`arrange_cols_omv`](https://sjentsch.github.io/jmvReadWrite/reference/arrange_cols_omv.html):
   Re-arranges the columns of your data file in a requested order.
 
+- [`calculate_vars_omv`](https://sjentsch.github.io/jmvReadWrite/reference/calculate_vars_omv.html):
+  Takes a block of jamovi functions (e.g., “\[VAR\] = MEAN(x, y, z)”) or
+  SPSS syntax (“RECODE”, “COMPUTE”, “DO IF” … “ELSE IF” … “ELSE” … “END
+  IF”) and converts it into either “Computed” or “Transformed” variables
+  in jamovi.
+
 - [`combine_cols_omv`](https://sjentsch.github.io/jmvReadWrite/reference/combine_cols_omv.html):
   Combines the data from two columns into one. The function assumes that
   the data contained in the two columns are the same. It checks for (and
   thereby ensures) equality and replaces missing values in one column by
   replacing those with values from the second column (if those are not
   missing as well).
+
+- [`compute_omv`](https://sjentsch.github.io/jmvReadWrite/reference/compute_omv.html):
+  Creates a jamovi “Computed” variable from syntax. The syntax can be
+  either jamovi functions (e.g., “\[VAR\] = MEAN(x, y, z)”) or SPSS
+  syntax (which needs to be preceeded by “COMPUTE” and terminated with a
+  “.”). SPSS syntax is converted into jamovi functions (as far as
+  possible), if a conversion is not possible, a “Data” variable is
+  created instead with the values for the SPSS function calculated.
 
 - [`convert_to_omv`](https://sjentsch.github.io/jmvReadWrite/reference/convert_to_omv.html):
   Converts data sets from other file formats into jamovi-format. This
@@ -312,6 +326,11 @@ with data management tasks that are frequently required:
 - [`merge_rows_omv`](https://sjentsch.github.io/jmvReadWrite/reference/merge_rows_omv.html):
   Add cases from several data sets, i.e. the cases / rows in the second,
   etc. data set are added as rows to the first data set.
+
+- [`recode_omv`](https://sjentsch.github.io/jmvReadWrite/reference/recode_omv.html):
+  Creates a jamovi “Transformed” variable from syntax. The syntax
+  (crrSyn) is SPSS syntax (“RECODE …”, terminated with a “.”). The SPSS
+  syntax is converted into jamovi Tranformation (as far as possible).
 
 - [`sort_omv`](https://sjentsch.github.io/jmvReadWrite/reference/sort_omv.html):
   Sort a data set according to one or more variable(s).

@@ -11,10 +11,10 @@ Authors@R:
 Maintainer: Sebastian Jentschke <sebastian.jentschke@uib.no>
 Description: The free and open a statistical spreadsheet 'jamovi'
     (<https://www.jamovi.org>) aims to make statistical analyses easy and
-    intuitive. 'jamovi' produces syntax that can directly be used in R (in
-    connection with the R-package 'jmv'). Having import / export routines for
-    the data files 'jamovi' produces ('.omv') permits an easy transfer of
-    data and analyses between 'jamovi' and R.
+    intuitive. Having import / export routines for the data files 'jamovi'
+    produces ('.omv') permits an easy transfer of data and analyses between
+    'jamovi' and R. The package, furthermore, aims to be a Swiss army knife
+    for commonly used data-management tasks.
 License: AGPL-3
 LazyData: true
 Language: en-GB

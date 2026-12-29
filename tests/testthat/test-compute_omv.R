@@ -3,7 +3,7 @@ test_that("compute_omv works", {
                          s = c("x", "y", "x", "z"), x = factor(c("5", "10", "5", "20")), y = factor(c("x", "y", "x", "z")),
                          z = factor(c("1.0", "007", "1.0", "12")), stringsAsFactors = FALSE)
     set.seed(1)
-    dtaFnC <- data.frame(d = sample(seq(as.Date('1970/01/01'), as.Date('2030/01/01'), by = "day"), 1000),
+    dtaFnC <- data.frame(d = sample(seq(as.Date("1970/01/01"), as.Date("2030/01/01"), by = "day"), 1000),
                          l = sample(c(TRUE, FALSE),  1000, replace = TRUE),
                          m = sample(c(seq(100), NA), 1000, replace = TRUE),
                          n = as.character(sample(c(seq(100), NA), 1000, replace = TRUE)),

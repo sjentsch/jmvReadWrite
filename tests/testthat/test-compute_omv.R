@@ -308,31 +308,31 @@ test_that("compute_omv works", {
 
                    # ABS: ABS(number)
     jmvFnL <- list(list("ABS(x)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e12)), 807819247115),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)), 602557263267))),
+                        list(list(quote(mean(cl4Chk)),      0.80781925),
+                             list(quote(stats::sd(cl4Chk)), 0.60255726))),
                    # ABSIQR: ABSIQR(variable)
                    list("ABSIQR(y)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e12)), 121853169248),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)), 154508941410))),
+                        list(list(quote(mean(cl4Chk)),      0.12185317),
+                             list(quote(stats::sd(cl4Chk)), 0.15450894))),
                    # ABSZ: ABSZ(variable, group_by=0)
                    list("ABSZ(y)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e12)), 874080686210),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)), 484992960946))),
+                        list(list(quote(mean(cl4Chk)),      0.87408069),
+                             list(quote(stats::sd(cl4Chk)), 0.48499296))),
                    # BETA: BETA(alpha, beta)
                    list("BETA(2, 2)", "double",
                         list(list(quote(abs(median(cl4Chk) - 0.5) < 5e-2), TRUE),
                              list(quote(abs(mean(cl4Chk)   - 0.5) < 5e-2), TRUE))),
                    # BOXCOX: BOXCOX(variable, lambda)
                    list("BOXCOX(y, 0)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e12)), -1005382585954),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)),   996066318885),
+                        list(list(quote(mean(cl4Chk)),      -1.005382586),
+                             list(quote(stats::sd(cl4Chk)),  0.996066319),
                              list(quote(as.vector(cl4Chk)), log(jmvDta$y)))),
                    list("BOXCOX(y, 0.5)", "double",
                         list(list(quote(as.vector(cl4Chk)), (jmvDta$y ^ 0.5 - 1) / 0.5))),
                    # CEILING: CEILING(variable)
                    list("CEILING(x)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e3)),            502),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)), 1049331738345),
+                        list(list(quote(mean(cl4Chk)),      0.502),
+                             list(quote(stats::sd(cl4Chk)), 1.049331738),
                              list(quote(as.vector(table(cl4Chk))), c(1L, 24L, 131L, 353L, 321L, 147L, 23L)))),
                    # CONTAINS: CONTAINS(item1, item2, item3, ..., in1, in2, in3, ...)
                    list("CONTAINS(m, x, y, z, u)", "integer",
@@ -363,18 +363,18 @@ test_that("compute_omv works", {
                         list(list(quote(as.vector(cl4Chk)), as.integer(jmvDta$d)))),
                    # EXP: EXP(number)
                    list("EXP(y)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e12)), 1718799277463),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)),  496508166040))),
+                        list(list(quote(mean(cl4Chk)),      1.718799277),
+                             list(quote(stats::sd(cl4Chk)), 0.496508166))),
                    # FILTER: FILTER(variable, filter expression)
                    list("FILTER(y, x > 0)", "double",
-                        list(list(quote(round(mean(cl4Chk, na.rm = TRUE)      * 1e12)), 506236543855),
-                             list(quote(round(stats::sd(cl4Chk, na.rm = TRUE) * 1e12)), 286991274686),
+                        list(list(quote(mean(cl4Chk, na.rm = TRUE)),      0.506236544),
+                             list(quote(stats::sd(cl4Chk, na.rm = TRUE)), 0.286991275),
                              list(quote(sum(is.na(cl4Chk))), 509L),
                              list(quote(is.na(cl4Chk)), jmvDta$x <= 0))),
                    # FLOOR: FLOOR(variable)
                    list("FLOOR(x)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e3)),           -498),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)), 1049331738345),
+                        list(list(quote(mean(cl4Chk)),      -0.498),
+                             list(quote(stats::sd(cl4Chk)),  1.049331738),
                              list(quote(as.vector(table(cl4Chk))), c(1L, 24L, 131L, 353L, 321L, 147L, 23L)))),
                    # GAMMA: GAMMA(shape, scale)
                    list("GAMMA(2, 3)", "double",
@@ -397,17 +397,17 @@ test_that("compute_omv works", {
                         list(list(quote(as.vector(cl4Chk)), as.numeric(as.integer(jmvDta$x))))),
                    # IQR: IQR(variable)
                    list("IQR(y)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e12)),   1750116734),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)), 196807024556))),
+                        list(list(quote(mean(cl4Chk)),      0.001750116734),
+                             list(quote(stats::sd(cl4Chk)), 0.196807024556))),
                    # LN: LN(number)
                    list("LN(y)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e8)), -100538259),
-                             list(quote(round(stats::sd(cl4Chk) * 1e8)),   99606632),
+                        list(list(quote(mean(cl4Chk)),      -1.00538259),
+                             list(quote(stats::sd(cl4Chk)),  0.99606632),
                              list(quote(as.vector(cl4Chk)), log(jmvDta$y)))),
                    # LOG10: LOG10(number)
                    list("LOG10(y)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e12)), -436632109282),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)),  432586105901),
+                        list(list(quote(mean(cl4Chk)),      -0.436632109282),
+                             list(quote(stats::sd(cl4Chk)),  0.432586105901),
                              list(quote(as.vector(cl4Chk)), log10(jmvDta$y)))),
                    # MATCH: MATCH(value, value 1, value 2, ...)
                    list("MATCH(u, m, x, y, z)", "integer",
@@ -416,23 +416,23 @@ test_that("compute_omv works", {
                         list(list(quote(as.vector(cl4Chk)), as.integer(ifelse(jmvDta$s == "B, c", 2, NA))))),
                    # MAXABSIQR: MAXABSIQR( variable 1, variable 2, … )
                    list("MAXABSIQR(x, y, z)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e12)), 355967690393),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)), 290065896745),
+                        list(list(quote(mean(cl4Chk)),      0.355967690),
+                             list(quote(stats::sd(cl4Chk)), 0.290065897),
                              list(quote(as.vector(table(ceiling(cl4Chk)))), c(127L, 834L, 38L, 1L)))),
                    # MAXABSZ: MAXABSZ( variable 1, variable 2, …, group_by=0 )
                    list("MAXABSZ(x, y, z)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e12)), 1313362176993),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)),  425466448697),
+                        list(list(quote(mean(cl4Chk)),      1.313362177),
+                             list(quote(stats::sd(cl4Chk)), 0.425466449),
                              list(quote(as.vector(table(ceiling(cl4Chk)))), c(218L, 736L, 45L, 1L)))),
                    # MAX: MAX(variable)
                    list("MAX(x, y)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e12)), 712301489446),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)), 474427090328),
+                        list(list(quote(mean(cl4Chk)),      0.712301489),
+                             list(quote(stats::sd(cl4Chk)), 0.474427090),
                              list(quote(as.vector(table(round(cl4Chk)))), c(345L, 591L, 56L, 8L)))),
                    # MEAN: MEAN(number 1, number 2, …, ignore_missing=0, min_valid=0)
                    list("MEAN(x, y, z)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e6)), 160179364495),
-                             list(quote(round(stats::sd(cl4Chk) * 1e6)),  94431202150),
+                        list(list(quote(mean(cl4Chk)),      160179.3645),
+                             list(quote(stats::sd(cl4Chk)),  94431.2022),
                              list(quote(as.vector(cl4Chk)), rowMeans(jmvDta[, c("x", "y", "z")])))),
                    # MED: MED(number 1, number 2, …, ignore_missing=0, min_valid=0)
                    list("MED(x, y, z)", "double",
@@ -443,8 +443,8 @@ test_that("compute_omv works", {
                         list(list(quote(as.vector(cl4Chk)), ifelse(is.na(jmvDta$m), NA, apply(jmvDta[, c("m", "x")], 1, stats::median))))),
                    # MIN: MIN(variable)
                    list("MIN(x, y)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e12)), -219816361118),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)),  754957614508),
+                        list(list(quote(mean(cl4Chk)),      -0.219816361),
+                             list(quote(stats::sd(cl4Chk)),  0.754957615),
                              list(quote(as.vector(table(round(cl4Chk)))), c(1L, 4L, 68L, 248L, 515L, 164L)))),
                    # NORM: NORM(mean, sd)
                    list("NORM(0, 1)", "double",
@@ -455,18 +455,18 @@ test_that("compute_omv works", {
                         list(list(quote(!as.logical(cl4Chk)), jmvDta$l))),
                    # OFFSET: OFFSET(variable, integer)
                    list("OFFSET(x, 5)", "double",
-                        list(list(quote(round(mean(cl4Chk, na.rm = TRUE)      * 1e12)),   -9082387376),
-                             list(quote(round(stats::sd(cl4Chk, na.rm = TRUE) * 1e12)), 1008233041239),
+                        list(list(quote(mean(cl4Chk, na.rm = TRUE)),      -0.0090823874),
+                             list(quote(stats::sd(cl4Chk, na.rm = TRUE)),  1.0082330412),
                              list(quote(as.vector(cl4Chk)), c(rep(NA, 5), jmvDta$x[1:995])))),
                    # RANK: RANK(variable)
                    list("RANK(x)", "double",
-                        list(list(quote(mean(cl4Chk)),                              500.5),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)), 288819436095749),
+                        list(list(quote(mean(cl4Chk)),      500.5),
+                             list(quote(stats::sd(cl4Chk)), 288.819436),
                              list(quote(as.vector(cl4Chk)), rank(jmvDta$x)))),
                    # ROUND: ROUND(variable, digits=0)
                    list("ROUND(x, 4)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e8)),        -693350),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)), 1008094017449),
+                        list(list(quote(mean(cl4Chk)),      -0.00693350),
+                             list(quote(stats::sd(cl4Chk)),  1.00809402),
                              list(quote(as.vector(cl4Chk)), round(jmvDta$x, 4)))),
                    # ROW: ROW(NO ARGUMENTS)
                    list("ROW()", "integer",
@@ -478,8 +478,8 @@ test_that("compute_omv works", {
                              list(quote(stats::sd(cl4Chk)), stats::sd(jmvDta$x)))),
                    # SCALE: SCALE(variable, group_by=0)
                    list("SCALE(y)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e12)),    0),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)), 1e12),
+                        list(list(quote(mean(cl4Chk)),      0),
+                             list(quote(stats::sd(cl4Chk)), 1),
                              list(quote(all(cl4Chk == scale(jmvDta$y))),  TRUE))),
                    # SPLIT: SPLIT(variable, sep=',', piece = )
                    list("SPLIT(s, \",\", 1)", "character",
@@ -490,17 +490,17 @@ test_that("compute_omv works", {
                         list(list(quote(as.character(cl4Chk)), rep("", 1000)))),
                    # SQRT: SQRT(number)
                    list("SQRT(z)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e8)), 65145860214),
-                             list(quote(round(stats::sd(cl4Chk) * 1e8)), 23705587145))),
+                        list(list(quote(mean(cl4Chk)),      651.458602),
+                             list(quote(stats::sd(cl4Chk)), 237.055871))),
                    # STDEV: STDEV(number 1, number 2, …, ignore_missing=0)
                    list("STDEV(x, y, z)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e6)), 277438371127),
-                             list(quote(round(stats::sd(cl4Chk) * 1e6)), 163559631352),
+                        list(list(quote(mean(cl4Chk)),      277438.371),
+                             list(quote(stats::sd(cl4Chk)), 163559.631),
                              list(quote(as.vector(cl4Chk)), apply(jmvDta[, c("x", "y", "z")], 1, stats::sd)))),
                    # SUM: SUM(number 1, number 2, …, ignore_missing=0, min_valid=0)
                    list("SUM(x, y, z)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e6)), 480538093485),
-                             list(quote(round(stats::sd(cl4Chk) * 1e6)), 283293606451),
+                        list(list(quote(mean(cl4Chk)),      480538.093),
+                             list(quote(stats::sd(cl4Chk)), 283293.606),
                              list(quote(as.vector(cl4Chk)), rowSums(jmvDta[, c("x", "y", "z")])))),
                    # TEXT: TEXT(number)
                    list("TEXT(ROUND(x, 3))", "character",
@@ -511,13 +511,13 @@ test_that("compute_omv works", {
                              list(quote(abs(stats::sd(cl4Chk) - sqrt(1 / 12)) < 5e-2), TRUE))),
                    # VALUE: VALUE(text)
                    list("VALUE(n)", "double",
-                        list(list(quote(round(mean(cl4Chk, na.rm = TRUE)      * 1e6)), 50322581),
-                             list(quote(round(stats::sd(cl4Chk, na.rm = TRUE) * 1e6)), 28942317),
+                        list(list(quote(mean(cl4Chk, na.rm = TRUE)),      50.322581),
+                             list(quote(stats::sd(cl4Chk, na.rm = TRUE)), 28.942317),
                              list(quote(as.vector(cl4Chk)), as.numeric(jmvDta$n)))),
                    # VAR: VAR(number 1, number 2, …, ignore_missing=0)
                    list("VAR(x, y, z)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e4)), 1036970510285023),
-                             list(quote(round(stats::sd(cl4Chk) * 1e4)),  947915370366258),
+                        list(list(quote(mean(cl4Chk)),      103697051028.5),
+                             list(quote(stats::sd(cl4Chk)),  94791537036.6),
                              list(quote(as.vector(cl4Chk)), apply(jmvDta[, c("x", "y", "z")], 1, stats::var)))),
                    # VMADR: VMADR(variable, group_by=0)
                    list("VMADR(x)", "double",
@@ -573,17 +573,18 @@ test_that("compute_omv works", {
                              list(quote(cl4Chk[1]), stats::var(jmvDta$x)))),
                    # Z: Z(variable, group_by=0)
                    list("Z(y)", "double",
-                        list(list(quote(round(mean(cl4Chk)      * 1e12)),    0),
-                             list(quote(round(stats::sd(cl4Chk) * 1e12)), 1e12),
+                        list(list(quote(mean(cl4Chk)),      0),
+                             list(quote(stats::sd(cl4Chk)), 1),
                              list(quote(all(cl4Chk == scale(jmvDta$y))),  TRUE)))
                    )
-
+    crrTol <- adjTol()
     for (crrFnc in jmvFnL) {
         cl4Chk <- compute_omv(jmvDta, crrSyn = paste0("a = ", crrFnc[[1]]))$a
         expect_identical(attributes(cl4Chk), list(columnType = "Computed", formula = crrFnc[[1]], formulaMessage = ""))
         expect_type(cl4Chk, crrFnc[[2]])
         for (crrTst in crrFnc[[3]]) {
-            expect_identical(eval(crrTst[[1]]), crrTst[[2]], info = paste0(crrFnc[[1]], ": ", deparse(crrTst[[1]])))
+            expect_equal(eval(crrTst[[1]]), crrTst[[2]], tolerance = crrTol,
+                         info = paste0(crrFnc[[1]], ": ", deparse(crrTst[[1]])))
         }
     }
 

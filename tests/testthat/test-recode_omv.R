@@ -179,7 +179,7 @@ test_that("recode_omv works", {
     df4Chk <- recode_omv(dtaInp, crrSyn = "RECODE x (1, 2 = 7) (3 = 8) INTO a.")
     expect_identical(unlist(attr(df4Chk, "transforms")[[1]]$formula), c("<= 2", "7", "<= 3", "8", "NA"))
     df4Chk <- recode_omv(dtaInp, crrSyn = "RECODE x (1 = 7) (3 THRU 4 = 8) INTO a.")
-    expect_identical(unlist(attr(df4Chk, "transforms")[[1]]$formula), c("<= 1", "7", ">= 3 and <= 4", "8", "NA"))
+    expect_identical(unlist(attr(df4Chk, "transforms")[[1]]$formula), c("<= 1", "7", ">= 3 and $source <= 4", "8", "NA"))
 
     # comma-separated values: non-adjacent values result in separate conditions with the same new value ...
     df4Chk <- recode_omv(dtaInp, crrSyn = "RECODE x (1, 3 = 7) (2 = 8) INTO a.")
@@ -324,6 +324,25 @@ test_that("recode_omv works", {
     expect_identical(attr(df4Chk$a, "columnType"), "Recoded")
     expect_length(attr(df4Chk, "transforms"), 1)
     unlink(nmeOut)
+
+    # sanity check: a value that breaks a succession of values (here: 77 instead of 7, as 140141 instead of 140, 141)
+    srsSpc <- function(oldVal) paste0("(", oldVal, " = ", seq_along(oldVal), ")", collapse = " ")
+    expect_no_error(rcdOne(dtaInp, paste0("RECODE x ", srsSpc(1:12), " INTO a.")))
+    expect_error(rcdOne(dtaInp, paste0("RECODE x ", srsSpc(c(1:6, 77, 8:12)), " INTO a.")),
+                 "\"77\" breaks the succession.*up to 6.*from 8")
+    expect_error(rcdOne(dtaInp, paste0("RECODE x ", srsSpc(c(1:6, 7000, 8:12)), ".")), "breaks the succession")
+    expect_error(rcdOne(dtaInp, paste0("RECODE x ", srsSpc(c(1:6, 3, 8:12)), ".")), "breaks the succession")
+    expect_error(vldRcd(paste0("RECODE x ", srsSpc(c(1:6, 77, 8:12)), "."), varAll), "breaks the succession")
+    expect_error(recode_omv(dtaInp, crrSyn = paste0("RECODE x ", srsSpc(c(1:6, 77, 8:12)), " INTO a.")), "breaks the succession")
+    # a range that is typed as one value (140141 instead of 140 THRU 141)
+    expect_error(rcdOne(dtaInp, "RECODE x (1 THRU 3 = 1) (4 = 2) (5, 6 = 3) (7 = 4) (8, 9 = 5) (10 THRU 11 = 6) (1213 = 7) (14, 15 = 8)."),
+                 "\"1213\" breaks the succession")
+    # no error: gaps that are in order, unordered values in short specifications, non-integers, strings, and LO / HI
+    expect_no_error(rcdOne(dtaInp, paste0("RECODE x ", srsSpc(c(1:6, 20, 30)), " INTO a.")))
+    expect_no_error(rcdOne(dtaInp, "RECODE x (5 = 1) (1 = 2) (3 = 4) (2 = 3)."))
+    expect_no_error(rcdOne(dtaInp, paste0("RECODE x ", srsSpc(c(1.5, 2:7, 77, 8:12)), " INTO a.")))
+    expect_no_error(rcdOne(dtaInp, "RECODE x (LO THRU 2 = 1) (3 THRU 4 = 2) (5 THRU 6 = 3) (7 THRU HI = 4) INTO a."))
+    expect_no_error(rcdSrs(list(), "RECODE x"))
 
     expect_error(recode_omv(fleInp = tempfile(fileext = ".omv"), crrSyn = "RECODE a (2 = 3)."),
                  regexp = "Please use the argument dtaInp instead of fleInp\\.")

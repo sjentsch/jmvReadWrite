@@ -70,7 +70,7 @@ test_that("calculate_vars_omv works", {
     expect_length(trfLst, 1)
     frmLst <- unlist(trfLst[[1]]$formula)
     expect_length(frmLst, 9)
-    expect_identical(sub(" and v [<>=]+ 5$", "", frmLst[c(1, 3, 5, 7)]), c("<= 2", "<= 4", ">= 5 and <= 7", ">= 8"))
+    expect_identical(sub(" and v [<>=]+ 5$", "", frmLst[c(1, 3, 5, 7)]), c("<= 2", "<= 4", ">= 5 and $source <= 7", ">= 8"))
     expect_identical(frmLst[c(2, 4, 6, 8, 9)], c("1", "2", "3", "4", "NA"))
     expect_identical(attr(df4Chk$k, "transform"), trfLst[[1]]$id)
     expect_identical(attr(df4Chk$k, "parentId"), attr(df4Chk$v, "id"))

@@ -138,6 +138,7 @@ rcdPrt <- function(dtaFrm = NULL, crrVar = "", selRow = NULL, crrRcd = "", cndTx
     }
 
     spcLst <- lapply(resScn$grp, rcdSpc, crrRcd = crrRcd)
+    rcdSrs(spcLst, crrRcd)
     for (k in seq_along(srcNme)) {
         dtaFrm <- rcdVar(dtaFrm, srcNme[k], tgtNme[k], spcLst, selRow, crrRcd)
         if (!is.null(xfmReg)) {
@@ -161,7 +162,7 @@ vldRcd <- function(rcdStm = "", allVar = NULL) {
         # the following to lines [1] check if a variable in the RECODE command isn't in the data (or wasn't created by
         # an earlier command); and [2] parses every (old values = new value) specification and stops on malformed ones
         invisible(vrsLst(resScn$head, allVar, rcdStm))
-        invisible(lapply(resScn$grp, rcdSpc, crrRcd = rcdStm))
+        rcdSrs(lapply(resScn$grp, rcdSpc, crrRcd = rcdStm), rcdStm)
         if (grepl("^INTO\\b", resScn$tail, ignore.case = TRUE)) {
             crrTgt <- strsplit(trimws(sub("^INTO", "", resScn$tail, ignore.case = TRUE)), "[[:space:],]+")[[1]]
             tgtNme <- c(tgtNme, crrTgt[nzchar(crrTgt)])
@@ -169,6 +170,35 @@ vldRcd <- function(rcdStm = "", allVar = NULL) {
     }
 
     tgtNme
+}
+
+# sanity check: if the old values (single values and ranges) of a RECODE-command mostly follow one another without gaps (at
+# least minStp steps, e.g., 136 = 65, 137 THRU 139 = 66, 142 THRU 143 = 68, ...), a value or range that is out of the
+# order (e.g., 140141 instead of 140 THRU 141 or 140, 141) is most likely a typo and stops the command with an error;
+# gaps that are in the order (e.g., 6 followed by 20) are not an error, and only integers are checked
+rcdSrs <- function(spcLst = list(), crrRcd = "", minStp = 5) {
+    itmLst <- Filter(function(x) x$typ %in% c("num", "rng"), unlist(lapply(spcLst, function(x) x$itm), recursive = FALSE))
+    nItm   <- length(itmLst)
+    if (nItm < minStp + 2) return(invisible(NULL))
+    loVal <- vapply(itmLst, function(x) if (x$typ == "num") x$val else x$lo, numeric(1))
+    hiVal <- vapply(itmLst, function(x) if (x$typ == "num") x$val else x$hi, numeric(1))
+    fnt   <- c(loVal, hiVal)[is.finite(c(loVal, hiVal))]
+    if (any(fnt != round(fnt))) return(invisible(NULL))
+    # contiguous[j]: item j + 1 starts directly after the end of item j
+    cntVal <- is.finite(loVal[-1]) & is.finite(hiVal[-nItm]) & loVal[-1] == hiVal[-nItm] + 1
+    if (sum(cntVal) < minStp) return(invisible(NULL))
+    for (k in seq(2, nItm - 1)) {
+        # the neighbors are in the order, the item isn't between them, and one of the neighbors is part of a series
+        if (hiVal[k - 1] < loVal[k + 1] && !(loVal[k] > hiVal[k - 1] && hiVal[k] < loVal[k + 1]) &&
+            ((k >= 3 && cntVal[k - 2]) || (k + 1 < nItm && cntVal[k + 1]))) {
+            crrTxt <- if (loVal[k] == hiVal[k]) fmtNum(loVal[k]) else paste(fmtNum(loVal[k]), "THRU", fmtNum(hiVal[k]))
+            stop(sprintf(paste0("The old value \"%s\" breaks the succession of the old values before (up to %s) and after it (from %s) ",
+                                "in the RECODE command. Is there a typo (e.g., a missing THRU or a missing separator)?\n \"%s\"\n\n"),
+                         crrTxt, fmtNum(hiVal[k - 1]), fmtNum(loVal[k + 1]), crrRcd), call. = FALSE)
+        }
+    }
+
+    invisible(NULL)
 }
 
 rcdVar <- function(dtaFrm = NULL, srcNme = "", tgtNme = "", spcLst = list(), selRow = NULL, crrRcd = "") {
@@ -412,7 +442,7 @@ fmtNum <- function(crrNum = 0) format(crrNum, digits = 15, scientific = FALSE, t
 
 # the conditions and values for one original variable (one recoding or a sequence of them, as the branches of
 # DO IF ... ELSE IF ... END IF), NULL if this isn't possible. drpLow: lower bounds of ranges are dropped if all smaller
-# values are covered by earlier conditions ("<= 45" instead of ">= 0 and <= 45"; the first match counts)
+# values are covered by earlier conditions ("<= 45" instead of ">= 0 and $source <= 45"; the first match counts)
 xfmPrs <- function(dtaFrm = NULL, srcNme = "", srcVal = NULL, entLst = list(), drpLow = TRUE) {
     srcChr <- is.character(srcVal)
     nRow   <- length(srcVal)
@@ -473,7 +503,8 @@ xfmPrs <- function(dtaFrm = NULL, srcNme = "", srcVal = NULL, entLst = list(), d
                         crrOpr <- list(txt = paste("<=", fmtNum(hi)), knd = "le", hi = hi)
                         cvr <- max(cvr, hi)
                     } else {
-                        crrOpr <- list(txt = paste(">=", fmtNum(lo), "and <=", fmtNum(hi)), knd = "rg", lo = lo, hi = hi)
+                        # (the second part of a range needs the variable: $source is replaced by jamovi with the original variable)
+                        crrOpr <- list(txt = paste(">=", fmtNum(lo), "and $source <=", fmtNum(hi)), knd = "rg", lo = lo, hi = hi)
                     }
                 } else {
                     # missing values as old values (or a value that doesn't fit to the variable)

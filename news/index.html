@@ -35,11 +35,11 @@
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.5.0" id="jmvreadwrite-050">jmvReadWrite 0.5.0<a class="anchor" aria-label="anchor" href="#jmvreadwrite-050"></a></h2>
 <div class="section level3">
-<h3 id="enhancements-and-bug-fixes-0-5-0">Enhancements and bug fixes:<a class="anchor" aria-label="anchor" href="#enhancements-and-bug-fixes-0-5-0"></a></h3>
+<h3 id="enhancements-0-5-0">Enhancements:<a class="anchor" aria-label="anchor" href="#enhancements-0-5-0"></a></h3>
 <ul><li>
 <code>compute_omv</code>: calculate variables using the syntax of the SPSS-command <code>COMPUTE</code> or jamovi functions (SPSS-functions are replaced by jamovi functions where this gives the same result, otherwise a Data variable is created and the result is calculated); the expression(s) are parsed and evaluated column-wise</li>
 <li>
-<code>recode_omv</code>: recode variables using the syntax of the SPSS-command <code>RECODE</code> (value lists, <code>THRU</code>, <code>LO</code> / <code>HI</code>, <code>ELSE</code>, <code>SYSMIS</code>, <code>MISSING</code>, <code>COPY</code>, <code>INTO</code>, several variables / variable lists); recoding into a new variable (<code>INTO</code>) is stored as jamovi “Transformed variable” (column type “Recoded” and an entry in the transforms of the data set) if possible; long specifications are not stored in this way (jamovi would slow down substantially when these transformation need to be re-calculated with every change of the data; a warning is issued, however with <code>enfXfm = TRUE</code> storing as Transformed variable can be enforced)</li>
+<code>recode_omv</code>: recode variables using the syntax of the SPSS-command <code>RECODE</code> (value lists, <code>THRU</code>, <code>LO</code> / <code>HI</code>, <code>ELSE</code>, <code>SYSMIS</code>, <code>MISSING</code>, <code>COPY</code>, <code>INTO</code>, several variables / variable lists); recoding into a new variable (<code>INTO</code>) is stored as jamovi “Transformed variable” (column type “Recoded” and an entry in the transforms of the data set) if possible; long specifications are not stored in this way (jamovi would slow down substantially when these transformation need to be re-calculated with every change of the data; a warning is issued, however with <code>frcXfm = TRUE</code> storing as Transformed variable can be enforced)</li>
 <li>
 <code>calculate_vars_omv</code>: general function that executes a block of SPSS-syntax (<code>COMPUTE</code>, <code>RECODE</code>, <code>IF</code>, and <code>DO IF</code> … <code>ELSE IF</code> … <code>ELSE</code> … <code>END IF</code> structures, also nested); <code>compute_omv</code> and <code>recode_omv</code> are shortcuts for single commands</li>
 </ul><hr></div>

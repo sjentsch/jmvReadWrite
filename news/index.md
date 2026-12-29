@@ -2,7 +2,7 @@
 
 ## jmvReadWrite 0.5.0
 
-### Enhancements and bug fixes:
+### Enhancements:
 
 - `compute_omv`: calculate variables using the syntax of the
   SPSS-command `COMPUTE` or jamovi functions (SPSS-functions are
@@ -17,7 +17,7 @@
   data set) if possible; long specifications are not stored in this way
   (jamovi would slow down substantially when these transformation need
   to be re-calculated with every change of the data; a warning is
-  issued, however with `enfXfm = TRUE` storing as Transformed variable
+  issued, however with `frcXfm = TRUE` storing as Transformed variable
   can be enforced)
 - `calculate_vars_omv`: general function that executes a block of
   SPSS-syntax (`COMPUTE`, `RECODE`, `IF`, and `DO IF` … `ELSE IF` …

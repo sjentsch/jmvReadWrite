@@ -293,11 +293,6 @@ with data management tasks that are frequently required:
   function may be helpful if you have to convert a larger amount of
   files.
 
-- [`create_analyses_omv`](https://sjentsch.github.io/jmvReadWrite/reference/create_analyses_omv.html):
-  Adds analyses (based upon a character vector with jamovi-functions
-  (jmv::…), such as those produced when the Syntax Mode is switched on
-  in jamovi) to a data set.
-
 - [`describe_omv`](https://sjentsch.github.io/jmvReadWrite/reference/describe_omv.html):
   Adds a title and a description to a data set. This function may be
   helpful for documenting what is contained in a data set, e.g. for

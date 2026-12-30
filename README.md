@@ -1,7 +1,7 @@
 
 <!-- README.md is generated from README.Rmd. Please edit that file -->
 
-# jmvReadWrite <a href="https://sjentsch.github.io/jmvReadWrite/"><img src="man/figures/logo.svg" align="right" width="20%" /></a>
+# jmvReadWrite <a href="https://sjentsch.github.io/jmvReadWrite/"><img src="man/figures/logo.svg" align="right" width="20%" alt="jmvReadWrite website"/></a>
 
 <!---
 <br clear="all">
@@ -12,7 +12,7 @@
 [![Project Status: Active – The project has reached a stable, usable
 state and is being actively
 developed.](https://www.repostatus.org/badges/latest/active.svg)](https://www.repostatus.org/#active)
-[![License](https://img.shields.io/badge/License-AGPL%20v3-green.svg)](https://www.gnu.org/licenses/agpl-3.0.html)
+[![License](https://img.shields.io/badge/License-AGPL%20v3-green.svg)](https://opensource.org/license/agpl-v3)
 [![Downloads](https://cranlogs.r-pkg.org/badges/jmvReadWrite?color=brightgreen)](https://cran.r-project.org/package=jmvReadWrite)
 [![Last
 commit](https://img.shields.io/github/last-commit/sjentsch/jmvReadWrite?logo=GitHub)](https://github.com/sjentsch/jmvReadWrite)
@@ -47,9 +47,9 @@ If you find the package useful, please cite it as:
 <div style="background-color:rgb(245, 245, 245); padding: 20px 20px 1px; border-radius:5px;">
 
 <p>
-Bulus M, Jentschke S (2026). <em>pwrss: Statistical Power, Sample Size,
-and Detectable Effect Calculations</em>. R package version 1.3.3,
-<a href="https://doi.org/10.32614/CRAN.package.pwrss">https://doi.org/10.32614/CRAN.package.pwrss</a>.
+Jentschke S (2026). <em>jmvReadWrite: Read and Write jamovi Files</em>.
+R package version 0.5.0,
+<a href="https://CRAN.R-project.org/package=jmvReadWrite">https://CRAN.R-project.org/package=jmvReadWrite</a>.
 </p>
 
 </div>
@@ -210,7 +210,7 @@ list.files(".", "Trial.omv")
 #> [1] "Trial.omv"
 file.info("Trial.omv")[, c("size", "isdir", "mode")]
 #>           size isdir mode
-#> Trial.omv 2522 FALSE  644
+#> Trial.omv 2520 FALSE  644
 unlink("Trial.omv")
 ```
 
@@ -263,12 +263,26 @@ with data management tasks that are frequently required:
 - [`arrange_cols_omv`](https://sjentsch.github.io/jmvReadWrite/reference/arrange_cols_omv.html):
   Re-arranges the columns of your data file in a requested order.
 
+- [`calculate_vars_omv`](https://sjentsch.github.io/jmvReadWrite/reference/calculate_vars_omv.html):
+  Takes a block of jamovi functions (e.g., “\[VAR\] = MEAN(x, y, z)”) or
+  SPSS syntax (“RECODE”, “COMPUTE”, “DO IF” … “ELSE IF” … “ELSE” … “END
+  IF”) and converts it into either “Computed” or “Transformed” variables
+  in jamovi.
+
 - [`combine_cols_omv`](https://sjentsch.github.io/jmvReadWrite/reference/combine_cols_omv.html):
   Combines the data from two columns into one. The function assumes that
   the data contained in the two columns are the same. It checks for (and
   thereby ensures) equality and replaces missing values in one column by
   replacing those with values from the second column (if those are not
   missing as well).
+
+- [`compute_omv`](https://sjentsch.github.io/jmvReadWrite/reference/compute_omv.html):
+  Creates a jamovi “Computed” variable from syntax. The syntax can be
+  either jamovi functions (e.g., “\[VAR\] = MEAN(x, y, z)”) or SPSS
+  syntax (which needs to be preceeded by “COMPUTE” and terminated with a
+  “.”). SPSS syntax is converted into jamovi functions (as far as
+  possible), if a conversion is not possible, a “Data” variable is
+  created instead with the values for the SPSS function calculated.
 
 - [`convert_to_omv`](https://sjentsch.github.io/jmvReadWrite/reference/convert_to_omv.html):
   Converts data sets from other file formats into jamovi-format. This
@@ -313,6 +327,11 @@ with data management tasks that are frequently required:
   Add cases from several data sets, i.e. the cases / rows in the second,
   etc. data set are added as rows to the first data set.
 
+- [`recode_omv`](https://sjentsch.github.io/jmvReadWrite/reference/recode_omv.html):
+  Creates a jamovi “Transformed” variable from syntax. The syntax
+  (crrSyn) is SPSS syntax (“RECODE …”, terminated with a “.”). The SPSS
+  syntax is converted into jamovi Tranformation (as far as possible).
+
 - [`sort_omv`](https://sjentsch.github.io/jmvReadWrite/reference/sort_omv.html):
   Sort a data set according to one or more variable(s).
 
@@ -329,7 +348,8 @@ with data management tasks that are frequently required:
 
 ## Authors
 
-[Sebastian Jentschke](https://www.uib.no/en/persons/Sebastian.Jentschke)
+[Sebastian
+Jentschke](https://www.uib.no/en/find-employees/sebastian.jentschke)
 
 ## License
 

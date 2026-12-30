@@ -46,6 +46,13 @@ reference:
       - describe_omv
       - label_vars_omv
 
+  - title: "Compute and recode variables"
+    desc: "Calculate or recode variables mimicking the syntax of the SPSS-commands COMPUTE, RECODE, and DO IF, compute_omv also accepts jamovi syntax"
+    contents:
+      - compute_omv
+      - recode_omv
+      - calculate_vars_omv
+
   - title: "Transform or aggregate variables"
     desc: "Transform (skewed) variables (to achieve a normal distribution), aggregating data (e.g. per group) or calculate distances"
     contents:

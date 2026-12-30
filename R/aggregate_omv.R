@@ -183,7 +183,7 @@ aggregate_omv <- function(dtaInp = NULL, fleOut = "", varAgg = NULL, grpAgg = NU
     for (i in which(aggSel)) {
         crrNme <- sprintf("%s_%s", varAgg, aggStr[i])
         crrRes <- do.call(stats::aggregate,
-                          c(list(x = frmInp[!grpNA, varAgg], by = frmInp[!grpNA, grpAgg, drop = FALSE], FUN = getFnc(aggStr[i], drpNA)),
+                          c(list(x = frmInp[!grpNA, varAgg], by = frmInp[!grpNA, grpAgg, drop = FALSE], FUN = getFcn(aggStr[i], drpNA)),
                             rep(list(na.rm = drpNA), !(aggStr[i] %in% c("N", "Mss", "Mde", "Rng", "IQR")))))
         names(crrRes)[seq(ncol(crrRes) - length(varAgg) + 1, ncol(crrRes))] <- crrNme
         dscOut[crrNme] <- sprintf("%s (%s)", dscVar, aggDsc[i])
@@ -209,7 +209,7 @@ getDsc <- function(crrVar, frmInp) {
     crrDsc[nzchar(crrDsc)][1]
 }
 
-getFnc <- function(crrClc = "", drpNA = TRUE) {
+getFcn <- function(crrClc = "", drpNA = TRUE) {
     if        (crrClc == "N")   {
         eval(parse(text = "function(x) sum(!is.na(x))"))
     } else if (crrClc == "Mss") {

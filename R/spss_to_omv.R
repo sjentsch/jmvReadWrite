@@ -51,17 +51,16 @@ spss_to_omv <- function(fleSPV = "", fleSPS = "", crrSPS = NULL, fleOut = "", us
 }
 
 # ======================================================================================================================
-#' Reads SPSS output files (.spv) and extracts the syntax and the data file used in the analyses from them
-#'
-#' @param fleSPV name (incl. path) of the SPSS-output-file to be read ("FILENAME.spv"; default: "")
-#' @param rmvInv remove lines that are deemed to be invalid (TRUE / FALSE; default: FALSE)
-#'
-#' @return character vector with SPSS commands (like what is typically stored in SPSS syntax files - .sps); the vector
-#'         contains one command per entry and the position of the SPSS-data-file (incl. path) that was used in the
-#'         analyses is stored as a character vector in the attribute "datafile" (the attribute will be empty if either
-#'         the SPSS-datafile used in the analyses was not stored or if there was more than one data file used in the
-#'         analyses stored in the original .spv-file
-#'
+# Reads SPSS output files (.spv) and extracts the syntax and the data file used in the analyses from them
+#
+# fleSPV is a file name (incl. path) of the SPSS-output-file to be read ("FILENAME.spv"; default: "") and rmvInv
+# determines whether to remove lines that are deemed to be invalid (TRUE / FALSE; default: FALSE). What is returned is
+# a character vector with SPSS commands (like what is typically stored in SPSS syntax files - *.sps). The vector
+# contains one command per entry and the position of the SPSS-data-file (incl. path) that was used in the analyses is
+# stored as a character vector in the attribute "datafile" (the attribute will be empty if either the SPSS-datafile used
+# in the analyses was not stored or if there was more than one data file used in the analyses stored in the original
+# .spv-file
+#
 spv2sps <- function(fleSPV = "", rmvInv = FALSE) {
     # cmdSPS, grcSPS, and graSPS are defined in globals.R
 
@@ -96,7 +95,7 @@ spv2sps <- function(fleSPV = "", rmvInv = FALSE) {
     # output are stored (those files start with "outputViewer" followed by
     # numbers and the .xml-file-extension); the text with the syntax is just
     # HTML-code (the formatting nd the HTML-tags are removed)
-    vecSPS <- c()
+    crrSPS <- c()
     lstLog <- lstZIP[grepl("outputViewer[[:digit:]]+\\.xml", lstZIP)]
     for (fleLog in lstLog) {
         # [1] extracting the commands from the log-file ================================================================
@@ -117,7 +116,8 @@ spv2sps <- function(fleSPV = "", rmvInv = FALSE) {
         # parse line-wise: assemble SPSS commands, remove error, warning, specific symptom messages, etc.
         txtSPS <- gsub("\\s+", " ", trimws(unlist(strsplit(txtLog, "\n"))))
 
-        # [2] remove comments and assemble SPSS commands (moved to a function so that it can be used when reading .sps-text-files in sps2jmv) =========================================================
+        # [2] remove comments and assemble SPSS commands (moved to a function so that it can be used when reading
+        # .sps-text-files in sps2jmv) ==================================================================================
         txtSPS <- clnSPS(txtSPS)
         if (length(txtSPS) == 0) next
 
@@ -214,10 +214,10 @@ spv2sps <- function(fleSPV = "", rmvInv = FALSE) {
             stop(sprintf("\n\nThe syntax contains commands that could not be parsed:\nfleSPV = \"%s\"\nfleLog = \"%s\"\n\n%s\n\n",
                          fleSPV, fleLog, paste0(txtSPS[! (grepl(grcSPS, txtSPS) & grepl("\\.$", txtSPS))], collapse = "\n")))
         }
-        vecSPS <- c(vecSPS, txtSPS)
+        crrSPS <- c(crrSPS, txtSPS)
         rm("txtLog", "txtSPS")
     }
-    if (length(vecSPS) == 0) {
+    if (length(crrSPS) == 0) {
         stop(sprintf("The current SPV-file \"%s\" doesn\"t contain any Log-entries with SPSS-syntax.", fleSPV))
     }
 
@@ -240,17 +240,17 @@ spv2sps <- function(fleSPV = "", rmvInv = FALSE) {
         if (any(savPos)) fleSAV <- c(fleSAV, gsub("\\\\", "/", rawToChar(binNte[seq(max(which(binNte[seq(1, min(which(savPos)))] == "00")) + 1, min(which(savPos)) + 3)])))
     }
     # check whether exactly one data file was used for all analyses in the
-    # .spv-file; if so, return the file name as atrribute "datafile" of vecSPS
+    # .spv-file; if so, return the file name as atrribute "datafile" of crrSPS
     # if not throw a warning
     fleSAV <- unique(fleSAV)
     if (length(fleSAV) == 1) {
         # check for existence of the SPSS-data-file
         if (file.exists(fleSAV)) {
-            attr(vecSPS, "datafile") <- fleSAV
+            attr(crrSPS, "datafile") <- fleSAV
         } else if (file.exists(file.path(getwd(), basename(fleSAV)))) {
-            attr(vecSPS, "datafile") <- file.path(getwd(), basename(fleSAV))
+            attr(crrSPS, "datafile") <- file.path(getwd(), basename(fleSAV))
         } else if (file.exists(file.path(dirname(fleSPV), basename(fleSAV)))) {
-            attr(vecSPS, "datafile") <- file.path(dirname(fleSPV), basename(fleSAV))
+            attr(crrSPS, "datafile") <- file.path(dirname(fleSPV), basename(fleSAV))
         } else {
             stop(sprintf(paste0("\n\nSPSS data file \"%s\" not found:\nIt is expected to be found either at the position that is stored in the .spv-file (\"%s\"),\n",
                                 "the current working directory (%s), or\nthe directory where the .spv-file was located (\"%s\").\n",
@@ -265,48 +265,39 @@ spv2sps <- function(fleSPV = "", rmvInv = FALSE) {
     }
 
     # return the syntax
-    vecSPS
+    crrSPS
 }
 
 
-#' Converts SPPS-syntax either from a SPSS-syntax file .sps or read from a SPSS-output-file .spv (using spv2sps) into
-#' jamovi / jmv-syntax
-#'
-#' The function expects that either the parameter vecSPS is used (with the output from spv2sps) or that both fleSPS and
-#' fleSAV are given.
-#'
-#' @param vecSPS  vector with SPSS-commands, the format is supposed to be the same as what is output from spv2sps: a
-#'                character vector containing one command per element, and the attribute "datafile" that contains a
-#'                string pointing to the location of the SPSS-data-file (incl. path; if not found at the path or if no
-#'                path is given, the file is searched in the current directory)
-#' @param fleSPS  containing the location of a SPSS-syntax-file (.sps; incl. path)
-#' @param fleSAV  containing the location of a SPSS-data-file (.sav; incl. path)
-#' @param runMsV  run analyses even though there are variables missing; if the value is set to FALSE (default), the
-#'                whole analysis is preceded by "#" which would cause it not to be evaluated; if the value is set to
-#'                TRUE, only the variable that is not found in the data set is excluded and the analyses are conducted
-#'                with the remaining variables (which will lead to results that are different from those originally
-#'                conducted in SPSS)
-#'
-#' @return list with jamovi / jmv-analysis-function-calls and the data set stored in the attribute "dataset"
-#'
-#' @examples
-#' \dontrun{
-#' }
-sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
+# Converts SPPS-syntax either from a SPSS-syntax file .sps or read from a SPSS-output-file .spv (using spv2sps) into
+# jamovi / jmv-syntax. The function expects that either the parameter crrSPS is used (with the output from spv2sps) or
+# that both fleSPS and fleSAV are given. crrSPS is a character vector with SPSS-commands, the format is supposed to be
+# the same as what is output from spv2sps: a character vector containing one command per element, and the attribute
+# "datafile" that contains a string pointing to the location of the SPSS-data-file (incl. path; if not found at the
+# path or if no path is given, the file is searched in the current directory). Alternatively, fleSPS, containing the
+# location of a SPSS-syntax-file (.sps; incl. path), and fleSAV, containing the location of a SPSS-data-file (.sav;
+# incl. path), can be given. runMsV indicates whether to run analyses even though there are variables missing; if the
+# value is set to FALSE (default), the whole analysis is preceded by "#" which would cause it not to be evaluated; if
+# the value is set to TRUE, only the variable that is not found in the data set is excluded and the analyses are
+# conducted with the remaining variables (which will lead to results that are different from those originally conducted
+# in SPSS). The function returns a list with jamovi / jmv-analysis-function-calls and the data set stored in the
+# attribute "dataset".
+#
+sps2jmv <- function(crrSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
     # reset filter conditions
     fltAnl <- fltMod <- ""
 
-    # check the input parameter, at least either vecSPS has to be given (and to contain the attribute "datafile" with the location of an SPSS-SAV-file)
+    # check the input parameter, at least either crrSPS has to be given (and to contain the attribute "datafile" with the location of an SPSS-SAV-file)
     # or a combination of fleSPS and fleSAV has to be given (and both files have to exist)
-    # if fleSAV is given together with vecSPS than, fleSAV overrides the file given in the attribute "datafile"
-    if (length(vecSPS) > 0) {
+    # if fleSAV is given together with crrSPS than, fleSAV overrides the file given in the attribute "datafile"
+    if (length(crrSPS) > 0) {
         # if fleSAV was given as parameter
-        if (fleSAV == "" && ! is.null(attr(vecSPS, "datafile"))) {
-            fleSAV <- attr(vecSPS, "datafile")
+        if (fleSAV == "" && ! is.null(attr(crrSPS, "datafile"))) {
+            fleSAV <- attr(crrSPS, "datafile")
         }
     } else if (fleSPS > "") {
         # check whether fleSPS exists, load it and do some plausibility checks
-        vecSPS <- getSPS(fleSPS)
+        crrSPS <- getSPS(fleSPS)
     }
     if (fleSAV > "") {
         data <- read_all(fleSAV)
@@ -314,22 +305,22 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         clsVar <- unlist(lapply(names(data), function(x) class(data[[x]])))
         names(clsVar) <- names(data)
     } else {
-        stop(paste("sps2jmv requires an SPSS-data-file. This can be either provided by vecSPS containing an attribute",
+        stop(paste("sps2jmv requires an SPSS-data-file. This can be either provided by crrSPS containing an attribute",
                    "\"datafile\" or via the parameter fleSAV.",
                    "This should be a character vector containing the position of the SPSS-data-file (.sav; incl. path)."))
     }
-    if (length(vecSPS) == 0) {
-        stop(paste("sps2jmv requires either a list (vecSPS) containing one SPSS-command (each as character vector) per list entry,",
-                   "or a parameter (fleSPS) pointing to a SPSS-syntax-file (.sps; incl. path)."))
+    if (length(crrSPS) == 0) {
+        stop(paste("sps2jmv requires either a list (crrSPS) containing one SPSS-command (each as character vector) per",
+                   "list entry, or a parameter (fleSPS) pointing to a SPSS-syntax-file (.sps; incl. path)."))
     }
 
-    vecJMV <- c()
+    crrJMV <- c()
 
-    for (i in seq_along(vecSPS)) {
+    for (i in seq_along(crrSPS)) {
 
         # General: Split, handle generic attributes (e.g., VAR1 TO VARx) ===============================================
-        if (grepl(grpAnl, vecSPS[i])) {
-            crrSPS <- strSpl(gsub("\\.$", "", vecSPS[i]), " /")
+        if (grepl(grpAnl, crrSPS[i])) {
+            crrSPS <- strSpl(gsub("\\.$", "", crrSPS[i]), " /")
             crrVar <- getVar(crrSPS, data)
             # assess whether there are missing variables and handle them accordingly
             # 0 - no missing variables; 1 - missing variables, but run analyses with those variables excluded;
@@ -343,46 +334,46 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
             crrNmV <- unlist(lapply(crrVar, length))
             # check whether at least one of the variable categories is available; otherwise throw an error
             if (all(crrNmV == 0)) stop("Handling missing variables has changed - crrNmV == 0 needs implementation.")
-        } else if (grepl(grpMod, vecSPS[i])) {
+        } else if (grepl(grpMod, crrSPS[i])) {
             # for those commands, crrSPS, crrVar, etc. do not need to be extracted; those commands are one-liners where
-            # vecSPS[i] can directly be used however, crrMsV is used by getCmt when assembling commands at the end and
+            # crrSPS[i] can directly be used however, crrMsV is used by getCmt when assembling commands at the end and
             # needs to be set; NB: if variable can't be found for COMPUTE or RECODE, an error is thrown
             crrMsV <- 0
-        } else if (grepl(paste0(grpDta, "|^DATASET\\s+|^PRESERVE\\.$|^RESTORE.$|^CACHE\\.$|^SET\\s+DECIMAL"), vecSPS[i])) {
-            vecJMV <- c(vecJMV, "", sprintf("# SPSS: %s", vecSPS[i]),
+        } else if (grepl(paste0(grpDta, "|^DATASET\\s+|^PRESERVE\\.$|^RESTORE.$|^CACHE\\.$|^SET\\s+DECIMAL"), crrSPS[i])) {
+            crrJMV <- c(crrJMV, "", sprintf("# SPSS: %s", crrSPS[i]),
                                "# This SPSS-command is used to handle datasets and data files in SPSS and therefore not implemented.", "")
             next
-        } else if (grepl("^EXECUTE\\.$", vecSPS[i])) {
-            vecJMV <- c(vecJMV, "", sprintf("# SPSS: %s", vecSPS[i]),
+        } else if (grepl("^EXECUTE\\.$", crrSPS[i])) {
+            crrJMV <- c(crrJMV, "", sprintf("# SPSS: %s", crrSPS[i]),
                                "# This SPSS-command is used to execute previous COMPUTE, FILTER, etc.-commands and therefore not implemented.", "")
             next
-        } else if (grepl("^TITLE\\s+", vecSPS[i])) {
-            vecJMV <- c(vecJMV, "", sprintf("# SPSS: %s", vecSPS[i]), "")
+        } else if (grepl("^TITLE\\s+", crrSPS[i])) {
+            crrJMV <- c(crrJMV, "", sprintf("# SPSS: %s", crrSPS[i]), "")
             next
-        } else if (grepl("^SPLIT\\s+FILE\\s+.*?BY", vecSPS[i])) {
-            vecJMV <- c(vecJMV, "", paste("#", strrep("=", 100)), sprintf("# SPSS: %s", vecSPS[i]),
+        } else if (grepl("^SPLIT\\s+FILE\\s+.*?BY", crrSPS[i])) {
+            crrJMV <- c(crrJMV, "", paste("#", strrep("=", 100)), sprintf("# SPSS: %s", crrSPS[i]),
                                "# The SPLIT-command produces two (or more) separate analyses for each step of this variable, the following analyses DON\'T honour that split.",
                                "# Results will be different from those in SPSS.", paste("#", strrep("=", 100)), "")
             next
-        } else if (grepl("^SPLIT\\s+FILE\\s+OFF.", vecSPS[i])) {
-            vecJMV <- c(vecJMV, "", paste("#", strrep("=", 100)), sprintf("# SPSS: %s", vecSPS[i]),
+        } else if (grepl("^SPLIT\\s+FILE\\s+OFF.", crrSPS[i])) {
+            crrJMV <- c(crrJMV, "", paste("#", strrep("=", 100)), sprintf("# SPSS: %s", crrSPS[i]),
                                "# The SPLIT-command produces two (or more) separate analyses for each step of this variable, the analyses above (up to the other SPLIT-comment) DON\'T honour that split.",
                                paste("#", strrep("=", 100)), "")
             next
-        } else if (grepl("^FORMATS", vecSPS[i])) {
-            vecJMV <- c(vecJMV, "", sprintf("# %s", vecSPS[i]),
+        } else if (grepl("^FORMATS", crrSPS[i])) {
+            crrJMV <- c(crrJMV, "", sprintf("# %s", crrSPS[i]),
                                "# This SPSS-command is used to define the format of variable columns in SPSS and is therefore not implemented.", "")
             next
-        } else if (grepl("^COMPUTE", vecSPS[i])) {
+        } else if (grepl("^COMPUTE", crrSPS[i])) {
             # proceed further down
         } else {
-            warning(sprintf("SPSS-command in l. %d - \"%s\" not (yet) implemented.", i, vecSPS[i]))
+            warning(sprintf("SPSS-command in l. %d - \"%s\" not (yet) implemented.", i, crrSPS[i]))
             next
         }
         # special case: UNIANOVA with the subcommand RANDOM (applying a repeated-measures-type analysis to a long dataset) has no equivalent in jmv
-        if (grepl("^UNIANOVA.*?RANDOM\\s*=", vecSPS[i])) {
-            stop("UNIANOVA with RANDOM: ", vecSPS[i])
-            vecJMV <- c(vecJMV, "", sprintf("# SPSS: %s", vecSPS[i]),
+        if (grepl("^UNIANOVA.*?RANDOM\\s*=", crrSPS[i])) {
+            stop("UNIANOVA with RANDOM: ", crrSPS[i])
+            crrJMV <- c(crrJMV, "", sprintf("# SPSS: %s", crrSPS[i]),
                                "# The RANDOM-subcommand of the UNIANOVA permits to conduct an analysis that is better set up using a \"wide\" data set and an ANOVA for repeated measurements.", "")
             next
         }
@@ -392,59 +383,59 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # ADD VALUE LABELS -------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-add-value-labels
         # (adds new value labels but keeps existing ones, see also VALUE LABELS)
-        if      (grepl("^ADD VALUE LABELS", vecSPS[i])) {
-            stop(sprintf("ADD VALUE LABELS – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        if      (grepl("^ADD VALUE LABELS", crrSPS[i])) {
+            stop(sprintf("ADD VALUE LABELS – not implemented yet: l. %d - %s", i, crrSPS[i]))
         }
 
         # ALTER TYPE -------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-alter-type
-        else if (grepl("^ALTER TYPE", vecSPS[i])) {
-            stop(sprintf("ALTER TYPE – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^ALTER TYPE", crrSPS[i])) {
+            stop(sprintf("ALTER TYPE – not implemented yet: l. %d - %s", i, crrSPS[i]))
 
         }
 
         # CASETOVARS -------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-castovars
-        else if (grepl("^CASETOVARS", vecSPS[i])) {
-            stop(sprintf("CASETOVARS – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^CASETOVARS", crrSPS[i])) {
+            stop(sprintf("CASETOVARS – not implemented yet: l. %d - %s", i, crrSPS[i]))
             # CASESTOVARS /ID=SubjCode /INDEX=blkNmb emoCls sngNmb /GROUPBY=VARIABLE.
         }
 
         # COMPUTE ----------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-compute
         # https://github.com/jamovi/jamovi/blob/current-dev/client/main/vareditor/formulatoolbar.js#L48 (which functions are implemented in jamovi)
-        else if (grepl("^COMPUTE", vecSPS[i])) {
-            if (grepl("filter_\\$", vecSPS[i])) {
-                fltAnl <- gsub("^\\(|\\)$", "", strSpl(vecSPS[i], "filter_\\$\\s*=")[2])
+        else if (grepl("^COMPUTE", crrSPS[i])) {
+            if (grepl("filter_\\$", crrSPS[i])) {
+                fltAnl <- gsub("^\\(|\\)$", "", strSpl(crrSPS[i], "filter_\\$\\s*=")[2])
             } else {
-                data <- clcCmp(vecSPS[i], data, fltMod)
+                data <- clcCmp(crrSPS[i], data, fltMod)
             }
         }
 
         # DELETE VARIABLES ---------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-compute
-        else if (grepl("^DELETE VARIABLES", vecSPS[i])) {
-            if (grepl("filter_\\$", vecSPS[i])) {
+        else if (grepl("^DELETE VARIABLES", crrSPS[i])) {
+            if (grepl("filter_\\$", crrSPS[i])) {
                 fltAnl <- ""
             } else {
-                stop(sprintf("DELETE VARS – not implemented yet: l. %d - %s", i, vecSPS[i]))
-                data <- subset(data, select = -get(trimws(gsub("DELETE VARIABLES", "", vecSPS[i]))))
+                stop(sprintf("DELETE VARS – not implemented yet: l. %d - %s", i, crrSPS[i]))
+                data <- subset(data, select = -get(trimws(gsub("DELETE VARIABLES", "", crrSPS[i]))))
             }
         }
 
         # FILTER -------------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-filter
-        else if (grepl("^FILTER", vecSPS[i])) {
-            if (grepl("^FILTER\\s+OFF", vecSPS[i])) {
+        else if (grepl("^FILTER", crrSPS[i])) {
+            if (grepl("^FILTER\\s+OFF", crrSPS[i])) {
                 fltAnl <- ""
-            } else if (!grepl("filter_\\S", vecSPS[i])) {
-                fltAnl <- fixVar(gsub("\\.$", "", gsub("FILTER\\s+BY\\s+", "", vecSPS[i])), vecSPS[i], names(data))
+            } else if (!grepl("filter_\\S", crrSPS[i])) {
+                fltAnl <- fixVar(gsub("\\.$", "", gsub("FILTER\\s+BY\\s+", "", crrSPS[i])), crrSPS[i], names(data))
             } else if (fltAnl == "" && hasName(data, "filter_.")) {
                 fltAnl <- "filter_."
             } else if (fltAnl != "") {
                 # use the temporary filter condition - typically defined by a COMPUTE-command
             } else {
-                stop(sprintf("Filter condition not (yet) implemented: %s", vecSPS[i]))
+                stop(sprintf("Filter condition not (yet) implemented: %s", crrSPS[i]))
             }
             fltAnl <- chkFlt(fltAnl, data)
         }
@@ -452,100 +443,100 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # IF (DO IF, ELSE IF, END IF; IF) -----------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-do-if
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=di-else-if-command-do-if-command
-        else if (grepl("^DO\\s+IF\\s+|^DO\\s+IF\\s+", vecSPS[[i]])) {
-            fltMod <- gsub("^DO\\s+IF\\s+|^ELSE\\s+IF\\s+", "", gsub("\\.$", "", vecSPS[i]))
+        else if (grepl("^DO\\s+IF\\s+|^DO\\s+IF\\s+", crrSPS[[i]])) {
+            fltMod <- gsub("^DO\\s+IF\\s+|^ELSE\\s+IF\\s+", "", gsub("\\.$", "", crrSPS[i]))
         }
-        else if (grepl("^END IF.$", vecSPS[i])) {
+        else if (grepl("^END IF.$", crrSPS[i])) {
             fltMod <- ""
         }
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=if-else-command-do-command
-        else if (grepl("^ELSE$", vecSPS[i])) {
-            stop(sprintf("Can't handle ELSE-conditions (since that would require to store the conditions of all previous IF-clauses) - : l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^ELSE$", crrSPS[i])) {
+            stop(sprintf("Can't handle ELSE-conditions (since that would require to store the conditions of all previous IF-clauses) - : l. %d - %s", i, crrSPS[i]))
         }
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-if
-        else if (grepl("IF\\s+\\(.*?\\.$", vecSPS[i])) {
+        else if (grepl("IF\\s+\\(.*?\\.$", crrSPS[i])) {
             # do calculation after IF, using the condition in IF as a filter
-            data <- clcCmp(gsub("\\)\\s+,", "),", gsub("\\)\\s+\\.", ").", paste0(strSpl(vecSPS[i], "\\)")[-1], collapse = ") "))), data, strSpl(vecSPS[i], "\\(|\\)")[2])
+            data <- clcCmp(gsub("\\)\\s+,", "),", gsub("\\)\\s+\\.", ").", paste0(strSpl(crrSPS[i], "\\)")[-1], collapse = ") "))), data, strSpl(crrSPS[i], "\\(|\\)")[2])
         }
 
         # NUMERIC -----------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-numeric
-        else if (grepl("^NUMERIC", vecSPS[i])) {
-            stop(sprintf("NUMERIC – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^NUMERIC", crrSPS[i])) {
+            stop(sprintf("NUMERIC – not implemented yet: l. %d - %s", i, crrSPS[i]))
         }
 
         # RANK --------------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-rank
-        else if (grepl("^RANK", vecSPS[i])) {
-            stop(sprintf("RANK – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^RANK", crrSPS[i])) {
+            stop(sprintf("RANK – not implemented yet: l. %d - %s", i, crrSPS[i]))
             # COMPUTED → RANK(VARNAME)
             # doesn't work yet for NTILES-subcommand
         }
 
         # RECODE ------------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-recode
-        else if (grepl("^RECODE", vecSPS[i])) {
-            data <- clcRcd(gsub("\\.$", "", vecSPS[i]), data, fltMod)
+        else if (grepl("^RECODE", crrSPS[i])) {
+            data <- clcRcd(gsub("\\.$", "", crrSPS[i]), data, fltMod)
         }
 
         # RENAME VARIABLES --------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-rename-variables
-        else if (grepl("^RENAME VARIABLES", vecSPS[i])) {
-            stop(sprintf("RENAME VARIABLES – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^RENAME VARIABLES", crrSPS[i])) {
+            stop(sprintf("RENAME VARIABLES – not implemented yet: l. %d - %s", i, crrSPS[i]))
         }
 
         # SAMPLE ------------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-sample
-        else if (grepl("^SAMPLE", vecSPS[i])) {
-            stop(sprintf("SAMPLE – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^SAMPLE", crrSPS[i])) {
+            stop(sprintf("SAMPLE – not implemented yet: l. %d - %s", i, crrSPS[i]))
             # COMPUTED → SAMPLE(1, N FROM M / DECIMAL VALUE, 0) + FILTER
             # double-check whether the sample changes, otherwise use a fixed assignment based on R-sample()
         }
 
         # SORT CASES --------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-sort-cases
-        else if (grepl("^SORT CASES", vecSPS[i])) {
-            crrVar <- fixVar(trimws(gsub("\\(A\\)|\\(D\\)", "", gsub("SORT\\s+CASES\\s+BY", "", gsub("\\.$", "", vecSPS[i])))), vecSPS[i], names(data))
+        else if (grepl("^SORT CASES", crrSPS[i])) {
+            crrVar <- fixVar(trimws(gsub("\\(A\\)|\\(D\\)", "", gsub("SORT\\s+CASES\\s+BY", "", gsub("\\.$", "", crrSPS[i])))), crrSPS[i], names(data))
             if (chkMsV(crrVar, runMsV) < 2)
 #              crrVar =
-               data <- data[order(data[[crrVar]], decreasing = grepl("\\(D\\)", vecSPS[i])), ]
+               data <- data[order(data[[crrVar]], decreasing = grepl("\\(D\\)", crrSPS[i])), ]
         }
 
         # SORT VARIABLES ----------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-sort-variables
-        else if (grepl("^SORT VARIABLES", vecSPS[i])) {
-            stop(sprintf("SORT VARIABLES – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^SORT VARIABLES", crrSPS[i])) {
+            stop(sprintf("SORT VARIABLES – not implemented yet: l. %d - %s", i, crrSPS[i]))
         }
 
         # STRING ------------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-string
-        else if (grepl("^STRING", vecSPS[i])) {
-            stop(sprintf("STRING – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^STRING", crrSPS[i])) {
+            stop(sprintf("STRING – not implemented yet: l. %d - %s", i, crrSPS[i]))
         }
 
         # USE --------------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-use
-        else if (grepl("^USE", vecSPS[i])) {
-            if (grepl("^USE ALL$", vecSPS[i])) {
+        else if (grepl("^USE", crrSPS[i])) {
+            if (grepl("^USE ALL$", crrSPS[i])) {
                 fltAnl <- ""
             } else {
-                vecJMV <- c(vecJMV, sprintf("# %s – This SPSS-command is used to designate a time range of observations (to be used with time series procedures) and therefore not implemented.", vecSPS[i]))
+                crrJMV <- c(crrJMV, sprintf("# %s – This SPSS-command is used to designate a time range of observations (to be used with time series procedures) and therefore not implemented.", crrSPS[i]))
             }
         }
 
         # VALUE LABELS -----------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-value-labels
-        else if (grepl("^VALUE LABELS", vecSPS[i])) {
-            if (!grepl("filter_\\$", vecSPS[i])) {
-                stop(sprintf("VALUE LABELS – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^VALUE LABELS", crrSPS[i])) {
+            if (!grepl("filter_\\$", crrSPS[i])) {
+                stop(sprintf("VALUE LABELS – not implemented yet: l. %d - %s", i, crrSPS[i]))
             }
         }
 
         # VARIABLE LABELS --------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-variable-labels
-        else if (grepl("^VARIABLE LABELS", vecSPS[i])) {
-            if (!grepl("filter_\\$", vecSPS[i])) {
-                stop(sprintf("VARIABLE LABELS – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^VARIABLE LABELS", crrSPS[i])) {
+            if (!grepl("filter_\\$", crrSPS[i])) {
+                stop(sprintf("VARIABLE LABELS – not implemented yet: l. %d - %s", i, crrSPS[i]))
                 # 90 -  7: "VARIABLE LEVEL neovertr_mean_qrt (ORDINAL)."
                 # 90 - 20: "VARIABLE LEVEL Eg_SJ_qrt_MS (ORDINAL)."
             }
@@ -553,14 +544,14 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
 
         # VARIABLE LEVEL ---------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-variable-level
-        else if (grepl("^VARIABLE LEVEL", vecSPS[i])) {
-            stop(sprintf("VARIABLE LEVEL – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^VARIABLE LEVEL", crrSPS[i])) {
+            stop(sprintf("VARIABLE LEVEL – not implemented yet: l. %d - %s", i, crrSPS[i]))
         }
 
         # VARSTOCASES ------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-varstocases
-        else if (grepl("^VARSTOCASES", vecSPS[i])) {
-            stop(sprintf("VARSTOCASES – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^VARSTOCASES", crrSPS[i])) {
+            stop(sprintf("VARSTOCASES – not implemented yet: l. %d - %s", i, crrSPS[i]))
             # CASESTOVARS /ID=SubjCode /INDEX=blkNmb emoCls sngNmb /GROUPBY=VARIABLE.
         }
 
@@ -569,8 +560,8 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
 
         # COMMENT ----------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-comment
-        else if (grepl("^COMMENT", vecSPS[i])) {
-            stop(sprintf("COMMENT – not implemented yet: l. %d - %s", i, vecSPS[i]))
+        else if (grepl("^COMMENT", crrSPS[i])) {
+            stop(sprintf("COMMENT – not implemented yet: l. %d - %s", i, crrSPS[i]))
         }
 
 
@@ -820,7 +811,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # NPTESTS - INDEPENDENT - MANN_WHITNEY -----------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-nptests
         else if (grepl("^NPTESTS", crrSPS[1]) & any(grepl("INDEPENDENT", crrSPS)) & any(grepl("MANN_WHITNEY", crrSPS))) {
-            stop(sprintf("NPTESTS - INDEPENDENT - MANN_WHITNEY – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPTESTS - INDEPENDENT - MANN_WHITNEY – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::ttestIS"
             crrArg <- updArg(getArg(crrFnc), pairlist(vars         = fmtVar(crrVar[[1]]),
                                                       group        = fmtVar(crrVar[[2]][1]),
@@ -875,7 +866,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # NPTESTS - RELATED - WILCOXON --------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-nptests
         else if (grepl("^NPTESTS", crrSPS[1]) & any(grepl("RELATED", crrSPS)) & any(grepl("WILCOXON", crrSPS))) {
-            stop(sprintf("NPTESTS - RELATED - WILCOXON – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPTESTS - RELATED - WILCOXON – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::ttestPS"
             crrArg <- updArg(getArg(crrFnc), pairlist(students = FALSE, wilcoxon = TRUE))
 
@@ -906,7 +897,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # NPAR TESTS - WILCOXON - not PAIRED -------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-npar-tests
         else if (grepl("^NPAR TESTS", crrSPS[1]) & any(grepl("WILCOXON", crrSPS)) & ! any(grepl("PAIRED", crrSPS))) {
-            stop(sprintf("NPAR TESTS WILCOXON - not PAIRED (one sample) – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPAR TESTS WILCOXON - not PAIRED (one sample) – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::ttestOneS"
             crrArg <- updArg(getArg(crrFnc), pairlist(students = FALSE, wilcoxon = TRUE))
 
@@ -916,7 +907,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # NPTESTS - ONESAMPLE - WILCOXON ------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-nptests
         else if (grepl("^NPTESTS", crrSPS[1]) & any(grepl("ONESAMPLE", crrSPS)) & any(grepl("WILCOXON", crrSPS))) {
-            stop(sprintf("NPTESTS - ONESAMPLE - WILCOXON – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPTESTS - ONESAMPLE - WILCOXON – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::ttestOneS"
             crrArg <- updArg(getArg(crrFnc), pairlist(students = FALSE, wilcoxon = TRUE))
 
@@ -998,7 +989,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-anova
         # TO ADD: 1 dependent variable, independent variables as factors (no covariates)
         else if (grepl("^ANOVA", crrSPS[1])) {
-            stop(sprintf("ANOVA – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("ANOVA – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::ANOVA"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1009,7 +1000,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-glm-univariate
         # TO ADD: 1 dependent variable, independent variables as factors (no covariates)
         else if (grepl("^GLM", crrSPS[1]) && ! any(grepl("^WSFACTOR", crrSPS)) && crrNmV[1] == 1 && crrNmV[2] > 1 && crrNmV[3] == 0) {
-            stop(sprintf("GLM – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("GLM – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::ANOVA"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1020,7 +1011,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-manova-univariate
         # TO ADD: 1 dependent variable, independent variables as factors (no covariates), check for repeated measurements version
         else if (grepl("^MANOVA", crrSPS[1]) && ! any(grepl("^WSFACTOR", crrSPS)) && crrNmV[1] == 1 && crrNmV[2] > 1 && crrNmV[3] == 0) {
-            stop(sprintf("MANOVA – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("MANOVA – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::ANOVA"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1093,7 +1084,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-manova-repeated-measures
         # TO ADD: check for WSFACTOR
         else if (grepl("^MANOVA", crrSPS[1]) && any(grepl("^WSFACTOR", crrSPS))) {
-            stop(sprintf("MANOVA – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("MANOVA – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::anovaRM"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1108,7 +1099,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-glm-univariate
         # TO ADD: 1 dependent variable, independent variables can contain covariates
         else if (grepl("^GLM", crrSPS[1])    && ! any(grepl("^WSFACTOR", crrSPS)) && crrNmV[1] == 1 && all(crrNmV[2:3] >= 1)) {
-            stop(sprintf("GLM – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("GLM – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::ancova"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1119,7 +1110,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-manova-univariate
         # TO ADD: 1 dependent variable, independent variables can contain covariates
         else if (grepl("^MANOVA", crrSPS[1]) && ! any(grepl("^WSFACTOR", crrSPS)) && crrNmV[1] == 1 && all(crrNmV[2:3] >= 1)) {
-            stop(sprintf("MANOVA – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("MANOVA – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::ancova"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1161,7 +1152,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-glm-multivariate
         # TO ADD: multiple dependent variables
         else if (grepl("^GLM", crrSPS[1])    && ! any(grepl("^WSFACTOR", crrSPS)) && crrNmV[1] > 1 && any(crrNmV[2:3] >= 1)) {
-            stop(sprintf("GLM – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("GLM – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::mancova"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1172,7 +1163,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-manova-multivariate
         # TO ADD: multiple dependent variables
         else if (grepl("^MANOVA", crrSPS[1]) && ! any(grepl("^WSFACTOR", crrSPS)) && crrNmV[1] > 1 && any(crrNmV[2:3] >= 1)) {
-            stop(sprintf("MANOVA – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("MANOVA – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::mancova"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1187,7 +1178,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-npar-tests
         # TO ADD?: 1 dependent variables, 1 independent variable (factor, not covariate)
         else if (grepl("^NPAR TESTS", crrSPS[1]) & any(grepl("K-W", crrSPS))) {
-            stop(sprintf("NPAR TESTS - Kruskal-Wallis – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPAR TESTS - Kruskal-Wallis – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::anovaNP"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1198,7 +1189,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-nptests
         # TO ADD?: 1 dependent variables, 1 independent variable (factor, not covariate)
         else if (grepl("^NPTESTS", crrSPS[1]) & any(grepl("INDEPENDENT", crrSPS)) & any(grepl("KRUSKAL_WALLIS", crrSPS))) {
-            stop(sprintf("NPTESTS - Kruskal-Wallis – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPTESTS - Kruskal-Wallis – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::anovaNP"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1212,7 +1203,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # NPAR TESTS FRIEDMAN ----------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-npar-tests
         else if (grepl("^NPAR TESTS", crrSPS[1]) & any(grepl("FRIEDMAN", crrSPS))) {
-            stop(sprintf("NPAR TESTS - FRIEDMAN – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPAR TESTS - FRIEDMAN – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::anovaRMNP"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1222,7 +1213,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # NPTESTS /RELATED - FRIEDMAN --------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-nptests
         else if (grepl("^NPTESTS", crrSPS[1]) & any(grepl("RELATED", crrSPS)) & any(grepl("FRIEDMAN", crrSPS))) {
-            stop(sprintf("NPTESTS - Friedman – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPTESTS - Friedman – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::anovaRMNP"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1292,7 +1283,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # PARTIAL CORR -----------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-partial-corr
         else if (grepl("^PARTIAL CORR", crrSPS[1])) {
-            stop(sprintf("PARTIAL CORR – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("PARTIAL CORR – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::corrPart"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1306,7 +1297,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # LINEAR -----------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-linear
         else if (grepl("^LINEAR", crrSPS[1])) {
-            stop(sprintf("LINEAR – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("LINEAR – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::linReg"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1386,7 +1377,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # LOGISTIC REGRESSION ----------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-logistic-regression
         else if (grepl("^LOGISTIC REGRESSION", crrSPS[1])) {
-            stop(sprintf("LOGISTIC REGRESSION - Binomial – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("LOGISTIC REGRESSION - Binomial – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::logRegBin"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1394,7 +1385,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         }
 
         else if (grepl("^DISCRIMINANT", crrSPS[1])) {
-            stop(sprintf("DISCRIMINANT - Binomial – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("DISCRIMINANT - Binomial – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::logRegBin"
             crrCmt <- c("# Linear discriminant analysis (LDA) and logistic regression (LR) typically reveal similar results if the underlying assumptions (e.g., normality) are not badly violated.",
                        "# Logistic regression (which is available in jmv) was chosen as replacement for LDA. In cases where a LDA is required, this has to be implemented in R-code (e.g. with MASS).")
@@ -1410,7 +1401,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # NPAR TESTS BINOMIAL ----------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-npar-tests
         else if (grepl("^NPAR TESTS", crrSPS[1]) & any(grepl("BINOMIAL", crrSPS))) {
-            stop(sprintf("NPAR TESTS - Binomial – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPAR TESTS - Binomial – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::propTest2"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1420,7 +1411,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # NPTESTS /ONESAMPLE BINOMIAL --------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-nptests
         else if (grepl("^NPTESTS", crrSPS[1]) & any(grepl("ONESAMPLE", crrSPS)) & any(grepl("BINOMIAL", crrSPS))) {
-            stop(sprintf("NPTESTS - Binomial – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPTESTS - Binomial – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::propTest2"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1434,7 +1425,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # NPAR TESTS CHISQUARE ---------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-npar-tests
         else if (grepl("^NPAR TESTS", crrSPS[1]) & any(grepl("CHISQUARE", crrSPS))) {
-            stop(sprintf("NPAR TESTS - Chi-squared – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPAR TESTS - Chi-squared – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::propTestN"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1444,7 +1435,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # NPTESTS /ONESAMPLE CHISQUARE -------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-nptests
         else if (grepl("^NPTESTS", crrSPS[1]) & any(grepl("ONESAMPLE", crrSPS)) & any(grepl("CHISQUARE", crrSPS))) {
-            stop(sprintf("NPTESTS - Binomial – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPTESTS - Binomial – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::propTest2"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1459,7 +1450,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-crosstabs
         else if (grepl("^CROSSTABS", crrSPS[1])) {
             print("CROSSTABS")
-            if (grepl("VARIABLES\\s*=", crrSPS[1])) stop(sprintf("CROSSTABS – VARIABLES not implemented yet: l. %d - %s", i, vecSPS[i]))
+            if (grepl("VARIABLES\\s*=", crrSPS[1])) stop(sprintf("CROSSTABS – VARIABLES not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::contTables"
             chiSqr <- any(grepl("^STATISTIC\\s*=", crrSPS) & grepl("CHISQ|ALL", crrSPS)) | all(!grepl("^STATISTIC\\s*=", crrSPS))
             crrArg <- updArg(getArg(crrFnc), pairlist(rows         = fmtVar(crrVar[[1]][1]),
@@ -1513,7 +1504,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # NPAR TESTS MCNEMAR -----------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-npar-tests
         else if (grepl("^NPAR TESTS", crrSPS[1]) & any(grepl("MCNEMAR", crrSPS))) {
-            stop(sprintf("NPAR TESTS MCNEMAR – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPAR TESTS MCNEMAR – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::contTablesPaired"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1523,7 +1514,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # NPTESTS /RELATED MCNEMAR -------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-nptests
         else if (grepl("^NPTESTS", crrSPS[1]) & any(grepl("RELATED", crrSPS)) & any(grepl("MCNEMAR", crrSPS))) {
-            stop(sprintf("NPTESTS - Binomial – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("NPTESTS - Binomial – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::contTablesPaired"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1537,7 +1528,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # LOGLINEAR --------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-loglinear
         else if (grepl("^LOGLINEAR", crrSPS[1])) {
-            stop(sprintf("LOGLINEAR – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("LOGLINEAR – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::logLinear"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1551,7 +1542,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # RELIABILITY ------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-reliability
         else if (grepl("^RELIABILITY", crrSPS[1])) {
-            stop(sprintf("RELIABILITY – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("RELIABILITY – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::reliability"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1565,7 +1556,7 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # FACTOR - /EXTRACTION = PC, PA1, DEFAULT --------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-factor
         else if (grepl("^FACTOR", crrSPS[1])) {
-            stop(sprintf("FACTOR - PCA – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("FACTOR - PCA – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::pca"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1576,13 +1567,13 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # Factor analysis – Exploratory Factor Analysis ================================================================
         # https://www.jamovi.org/jmv/efa.html
 
-        # FACTOR - /EXTRACTION = PAF, PA2, ML, GLS / ULS -------------------------------------------------------------
+        # FACTOR - /EXTRACTION = PAF, PA2, ML, GLS / ULS ---------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-factor
         # PAF, PA2 → Principal axis
         # ML → maximum likelihood
         # CHECK: unclear whether "minimum residuals" = GLS / ULS
         else if (grepl("^FACTOR", crrSPS[1])) {
-            stop(sprintf("FACTOR - EFA – not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("FACTOR - EFA – not implemented yet: l. %d - %s", i, crrSPS[i]))
             crrFnc <- "jmv::efa"
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1592,15 +1583,15 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # Factor analysis – Confirmatory Factor Analysis ===============================================================
         # https://www.jamovi.org/jmv/cfa.html
 
-        # not contained in SPSS --------------------------------------------------------------------------------------
+        # not contained in SPSS ----------------------------------------------------------------------------------------
 
         # ==============================================================================================================
 
-        # other not (yet) implemented SPSS-commands - remember to include them in cmdCnv in globals.R ----------------
-        # SPSS COMMAND -----------------------------------------------------------------------------------------------
+        # other not (yet) implemented SPSS-commands - remember to include them in cmdCnv in globals.R ------------------
+        # SPSS COMMAND -------------------------------------------------------------------------------------------------
         # https://www.ibm.com/docs/en/spss-statistics/SaaS?topic=reference-...
         else if (grepl("^[COMMAND NAME]", crrSPS[1])) {
-            stop(sprintf("[COMMAND NAME] - not implemented yet: l. %d - %s", i, vecSPS[i]))
+            stop(sprintf("[COMMAND NAME] - not implemented yet: l. %d - %s", i, crrSPS[i]))
 #           crrFnc <- ""
 #           crrArg <- updArg(getArg(crrFnc), pairlist())
 
@@ -1610,9 +1601,9 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
         # check that the variables are of the correct type and add converted command / function the the syntax list ====
         if (exists("crrFnc") && grepl("^jmv::", crrFnc)) {
             # ensure that the variable class matches what is required of the analyses
-#           data <- xfmVar(data, crrFnc, crrVar, clsVar, i, vecSPS[i])
+#           data <- xfmVar(data, crrFnc, crrVar, clsVar, i, crrSPS[i])
             if (!exists("crrCmt")) crrCmt <- c()
-            vecJMV <- c(vecJMV, "", paste0("# SPSS: ", vecSPS[i]), getCmt(crrMsV, crrSPS, crrCmt),
+            crrJMV <- c(crrJMV, "", paste0("# SPSS: ", crrSPS[i]), getCmt(crrMsV, crrSPS, crrCmt),
                                     paste0(rep("# ", crrMsV > 1), gsub("^list\\(", paste0(crrFnc, "("), gsub("\\( ", "\\(", gsub("\\n\\s+", " ", sourcify(clnArg(crrArg, crrFnc)))))), "")
 #           for testing commands: if(!crrMsV) eval(parse(text = gsub("^list\\(", paste0(crrFnc, "("), gsub("\\( ", "\\(", gsub("\\n\\s+", " ", sourcify(clnArg(crrArg, crrFnc)))))))
         }
@@ -1620,10 +1611,10 @@ sps2jmv <- function(vecSPS = c(), fleSPS = "", fleSAV = "", runMsV = FALSE) {
     }
 
     # clean up the output vector: remove first and last line if those are empty, and adjacent duplicate lines
-    if (vecJMV[1] == "") vecJMV <- vecJMV[-1]
-    if (vecJMV[length(vecJMV)] == "") vecJMV <- vecJMV[-length(vecJMV)]
-    vecJMV <- vecJMV[c(TRUE, vecJMV[-length(vecJMV)] != vecJMV[-1])]
-    attr(data, "syntax") <- vecJMV
+    if (crrJMV[1] == "") crrJMV <- crrJMV[-1]
+    if (crrJMV[length(crrJMV)] == "") crrJMV <- crrJMV[-length(crrJMV)]
+    crrJMV <- crrJMV[c(TRUE, crrJMV[-length(crrJMV)] != crrJMV[-1])]
+    attr(data, "syntax") <- crrJMV
     data
 }
 
@@ -1794,33 +1785,33 @@ getSPS <- function(fleSPS = "") {
     if (!file.exists(fleSPS) && !file.exists(file.path(getwd(), basename(fleSPS)))) {
         stop(sprintf("\"%s\" does not exist.", fleSPS))
     }
-    vecSPS <- readLines(hdlSPS <- file(fleSPS, "r"), warn = FALSE); close(hdlSPS); rm("hdlSPS")
-    vecSPS <- clnSPS(vecSPS)
-    vecSPS <- vecSPS[! grepl("^$|^.$", vecSPS)]
+    crrSPS <- readLines(hdlSPS <- file(fleSPS, "r"), warn = FALSE); close(hdlSPS); rm("hdlSPS")
+    crrSPS <- clnSPS(crrSPS)
+    crrSPS <- crrSPS[! grepl("^$|^.$", crrSPS)]
     # check that all lines end with a "." - possibly check for the command being in capitals too
-    if (! all(grepl(grcSPS, vecSPS) & grepl("\\.$", vecSPS))) {
+    if (! all(grepl(grcSPS, crrSPS) & grepl("\\.$", crrSPS))) {
         stop(sprintf("\n\nThe syntax contains commands that could not be parsed or that don\'t end with a \".\":\n\n%s\n\n",
-             paste0(vecSPS[!(grepl(grcSPS, vecSPS) & grepl("\\.$", vecSPS))], collapse = "\n")))
+             paste0(crrSPS[!(grepl(grcSPS, crrSPS) & grepl("\\.$", crrSPS))], collapse = "\n")))
     }
-    vecSPS
+    crrSPS
 }
 
 getVar <- function(crrSPS = c(), data = data.frame()) {
-    vecVar <- ""
+    crrVar <- ""
     # handle REGRESSION first (may contain VARIABLES), and afterwards the most common cases (the keywords VARIABLES and TABLES)
     if (grepl("^REGRESSION", crrSPS[1])) {
-        vecVar <- unique(getLst(crrSPS, c("METHOD=", "STEPWISE", "FORWARD", "BACKWARD", "ENTER", "REMOVE", "TEST")))
-        clsVar <- unlist(lapply(data[vecVar], class))
+        crrVar <- unique(getLst(crrSPS, c("METHOD=", "STEPWISE", "FORWARD", "BACKWARD", "ENTER", "REMOVE", "TEST")))
+        clsVar <- unlist(lapply(data[crrVar], class))
         if (any(!grepl("character|factor|numeric|integer", clsVar))) stop(sprintf("Data.frame contains an illegal column type: \"%s\"", clsVar[!grepl("character|factor|numeric|integer", clsVar)]))
-        vecVar <- c(getLst(crrSPS, c("^DEPENDENT", "=")), rep("BY",   length(grep("character|factor", clsVar))), vecVar[grepl("character|factor", clsVar)],
-                                                          rep("WITH", length(grep("numeric|integer",  clsVar))), vecVar[grepl("numeric|integer",  clsVar)])
+        crrVar <- c(getLst(crrSPS, c("^DEPENDENT", "=")), rep("BY",   length(grep("character|factor", clsVar))), crrVar[grepl("character|factor", clsVar)],
+                                                          rep("WITH", length(grep("numeric|integer",  clsVar))), crrVar[grepl("numeric|integer",  clsVar)])
     } else if (any(grepl("VARIABLES", crrSPS))) {
         # TO DO: possibly remove parentheses around the variable list
-        vecVar <- strSpl(gsub("\\(.*?\\)", "", gsub("\\s*=\\s*", "", gsub("DISPLAY\\s*=\\s*[A-z]+\\s*", "", gsub("MISSING\\s*=\\s*[A-z]+\\s*", "", gsub("REPORTMISSING\\s*=\\s*NO\\s*", "",
+        crrVar <- strSpl(gsub("\\(.*?\\)", "", gsub("\\s*=\\s*", "", gsub("DISPLAY\\s*=\\s*[A-z]+\\s*", "", gsub("MISSING\\s*=\\s*[A-z]+\\s*", "", gsub("REPORTMISSING\\s*=\\s*NO\\s*", "",
                          strSpl(crrSPS[grepl("VARIABLES", crrSPS)], "VARIABLES\\s?")[2]))))), "\\s+")
-        if (grepl("^T-TEST\\s+GROUPS=", crrSPS[1])) vecVar <- c(vecVar, "BY", getLst(crrSPS[1], c("^T-TEST\\s+GROUPS=", "\\(.*?\\)")))
+        if (grepl("^T-TEST\\s+GROUPS=", crrSPS[1])) crrVar <- c(crrVar, "BY", getLst(crrSPS[1], c("^T-TEST\\s+GROUPS=", "\\(.*?\\)")))
     } else if (any(grepl("TABLES\\s*=", crrSPS))) {
-        vecVar <- strSpl(gsub("=", "", strSpl(crrSPS[grepl("TABLES", crrSPS)], "TABLES\\s?")[2]), "\\s+")
+        crrVar <- strSpl(gsub("=", "", strSpl(crrSPS[grepl("TABLES", crrSPS)], "TABLES\\s?")[2]), "\\s+")
     # afterwards, go through a list with less common keywords to match and remove
     } else {
         for (begKey in list(c("COUNT", "^.*?=\\s*", "\\(.*?\\)$"), c("^GLM\\s+"), c("^K-S\\(NORMAL\\)="), c("^MEANS", "TABLES="), c("^M-W=", "\\(.*?\\)"),
@@ -1829,31 +1820,31 @@ getVar <- function(crrSPS = c(), data = data.frame()) {
                             c("^BAR", "\\(SIMPLE\\)|\\(GROUPED\\)|\\(STACKED\\)|\\(RANGE\\)", "=", "VALUE\\(", "\\)"),
                             c("^HISTOGRAM", "\\(NORMAL\\)", "=", "VALUE\\(", "\\)"))) {
             if (any(grepl(begKey[1], crrSPS))) {
-                vecVar <- getLst(crrSPS, begKey)
+                crrVar <- getLst(crrSPS, begKey)
                 break
             }
         }
     }
-    vecVar <- unique(gsub("^WITH$", "WITH", gsub("^BY$", "BY", vecVar, ignore.case = TRUE), ignore.case = TRUE))
+    crrVar <- unique(gsub("^WITH$", "WITH", gsub("^BY$", "BY", crrVar, ignore.case = TRUE), ignore.case = TRUE))
 
     # check whether all variables are contained in the data file, also takes care of replacing ALL and TO
-    vecVar <- fixVar(vecVar, crrSPS, names(data))
+    crrVar <- fixVar(crrVar, crrSPS, names(data))
 
     # split the variables into a list with 3 elements: dependent, indep.: factor / categorical, indep.: numeric / continuous
     grpKey <- c("^BY$", "^WITH$")
     outVar <- vector(mode = "list", length = length(grpKey) + 1)
-    posBnW <- grep(paste(grpKey, collapse = "|"), vecVar)
+    posBnW <- grep(paste(grpKey, collapse = "|"), crrVar)
     if (length(posBnW) > 0) {
         for (j in posBnW) {
             for (k in seq_along(grpKey)) {
-                if (grepl(grpKey[k], vecVar[j])) {
-                    outVar[[k + 1]] <- vecVar[(j + 1):min(c(posBnW[posBnW > j] - 1, length(vecVar)))]
+                if (grepl(grpKey[k], crrVar[j])) {
+                    outVar[[k + 1]] <- crrVar[(j + 1):min(c(posBnW[posBnW > j] - 1, length(crrVar)))]
                 }
             }
         }
-        outVar[[1]] <- vecVar[seq_len(min(posBnW) - 1)]
+        outVar[[1]] <- crrVar[seq_len(min(posBnW) - 1)]
     } else {
-        outVar[[1]] <- vecVar
+        outVar[[1]] <- crrVar
     }
 
     outVar
@@ -2010,7 +2001,7 @@ updArg <- function(crrArg = list(), addArg = list()) {
     crrArg
 }
 
-fmtClc <- function(strCmd = "", rplCmd = c(), vecVar = c()) {
+fmtClc <- function(strCmd = "", rplCmd = c(), crrVar = c()) {
     if (length(rplCmd) %% 2 != 0) stop(sprintf("Vector with replacement strings must be multiples of 2 (original, replacement): \"%s\"\n\n", paste0(rplCmd, collapse = ", ")))
     for (j in seq_along(rplCmd)) {
         if (j %% 2 == 1) {
@@ -2019,8 +2010,8 @@ fmtClc <- function(strCmd = "", rplCmd = c(), vecVar = c()) {
     }
 
     # enclose all variable names with "data[, c(\"" and "\")]" in the first place
-    for (j in seq_along(vecVar)) {
-        strCmd <- gsub(vecVar[j], paste0("data[, c(\"", vecVar[j], "\")]"), strCmd, ignore.case = TRUE)
+    for (j in seq_along(crrVar)) {
+        strCmd <- gsub(crrVar[j], paste0("data[, c(\"", crrVar[j], "\")]"), strCmd, ignore.case = TRUE)
     }
 
     # if those variables are contained inside a function call, they would be separated only by commata, in such case, simplify the formula such that all variable names
@@ -2053,55 +2044,55 @@ fmtVar <- function(inpVar = c(), asLng = FALSE, asPrs = FALSE) {
     }
 }
 
-fixVar <- function(vecVar = c(), crrSPS = c(), allVar = "") {
+fixVar <- function(crrVar = c(), crrSPS = c(), allVar = "") {
 # the function checks, and - if necessary - automatically fixes a vector of variables
 
-    selVar <- which(! grepl("^BY$|^WITH$|^TO$|^ALL$", vecVar))
+    selVar <- which(! grepl("^BY$|^WITH$|^TO$|^ALL$", crrVar))
     for (j in seq_along(selVar)) {
         # (1) concatenate variables that were separated by a line feed
-        if (!any(grepl(paste0("^", vecVar[selVar[j]], "$"), allVar, ignore.case = TRUE))) {
-            if (j < length(selVar) && any(grepl(paste0("^", vecVar[selVar[j + 0]], vecVar[selVar[j + 1]], "$"), allVar, ignore.case = TRUE))) {
-                vecVar[selVar[j + 1]] <- paste0(vecVar[selVar[j + 0]], vecVar[selVar[j + 1]])
-                vecVar[selVar[j + 0]] <- ""
+        if (!any(grepl(paste0("^", crrVar[selVar[j]], "$"), allVar, ignore.case = TRUE))) {
+            if (j < length(selVar) && any(grepl(paste0("^", crrVar[selVar[j + 0]], crrVar[selVar[j + 1]], "$"), allVar, ignore.case = TRUE))) {
+                crrVar[selVar[j + 1]] <- paste0(crrVar[selVar[j + 0]], crrVar[selVar[j + 1]])
+                crrVar[selVar[j + 0]] <- ""
                 # skip to the next variable
                 next
             }
-            if (j > 1              && any(grepl(paste0("^", vecVar[selVar[j - 1]], vecVar[selVar[j + 0]], "$"), allVar, ignore.case = TRUE))) {
-                vecVar[selVar[j + 0]] <- paste0(vecVar[selVar[j - 1]], vecVar[selVar[j + 0]])
-                vecVar[selVar[j - 1]] <- ""
+            if (j > 1              && any(grepl(paste0("^", crrVar[selVar[j - 1]], crrVar[selVar[j + 0]], "$"), allVar, ignore.case = TRUE))) {
+                crrVar[selVar[j + 0]] <- paste0(crrVar[selVar[j - 1]], crrVar[selVar[j + 0]])
+                crrVar[selVar[j - 1]] <- ""
             }
         }
         # (2) replace the variable name with the variable name from the column header if it is not a perfect match (i.e., if lower- / uppercase don't match up)
-        if  (any(grepl(paste0("^", vecVar[selVar[j]], "$"), allVar, ignore.case = TRUE)) &&
-            !any(grepl(paste0("^", vecVar[selVar[j]], "$"), allVar, ignore.case = FALSE))) {
-            vecVar[selVar[j]] <- allVar[grepl(paste0("^", vecVar[selVar[j]], "$"), allVar, ignore.case = TRUE)]
+        if  (any(grepl(paste0("^", crrVar[selVar[j]], "$"), allVar, ignore.case = TRUE)) &&
+            !any(grepl(paste0("^", crrVar[selVar[j]], "$"), allVar, ignore.case = FALSE))) {
+            crrVar[selVar[j]] <- allVar[grepl(paste0("^", crrVar[selVar[j]], "$"), allVar, ignore.case = TRUE)]
         }
         # (3) if the variable is still not found, precede it with a "#" so that it can be excluded from the analysis
-        if (!any(grepl(paste0("^", vecVar[selVar[j]], "$"), allVar))) {
-            if (grepl("^ZRE_\\d+$|^MAH_\\d+$", vecVar[selVar[j]])) {
+        if (!any(grepl(paste0("^", crrVar[selVar[j]], "$"), allVar))) {
+            if (grepl("^ZRE_\\d+$|^MAH_\\d+$", crrVar[selVar[j]])) {
                 warning(sprintf("Variable \"%s\" was generated as an output of an earlier analysis and is not contained in the data.\nSPSS-command: %s\n\n",
-                                vecVar[selVar[j]], paste(crrSPS, collapse = " /")))
+                                crrVar[selVar[j]], paste(crrSPS, collapse = " /")))
             } else {
                 warning(sprintf("Variable \"%s\" not contained in the dataset.\nSPSS-command: %s\n\n",
-                                vecVar[selVar[j]], paste(crrSPS, collapse = " /")))
+                                crrVar[selVar[j]], paste(crrSPS, collapse = " /")))
             }
-            vecVar[selVar[j]] <- paste0("#", vecVar[selVar[j]])
+            crrVar[selVar[j]] <- paste0("#", crrVar[selVar[j]])
         }
     }
     # remove empty entries that may have occured as consequence of (1)
-    vecVar <- vecVar[vecVar != ""]
+    crrVar <- crrVar[crrVar != ""]
 
-    # handle the keywords ALL and TO, and return vecVar
-    if (any(grepl("^ALL$", vecVar))) {
+    # handle the keywords ALL and TO, and return crrVar
+    if (any(grepl("^ALL$", crrVar))) {
         allVar
-    } else if (any(grepl("^TO$", vecVar))) {
-        for (j in grep("^TO$", vecVar)) {
-            if (j < 2 || j > length(vecVar) - 1) stop(sprintf("The keyword \"TO\" is supposed to appear between variable names and not at the begin or the and of a variable list:\n%s\n\n", crrSPS))
-            vecVar <- c(vecVar[1:(j - 1)], allVar[seq(grep(vecVar[j - 1], allVar) + 1, grep(vecVar[j + 1], allVar) - 1, 1)], vecVar[(j + 1):length(vecVar)])
+    } else if (any(grepl("^TO$", crrVar))) {
+        for (j in grep("^TO$", crrVar)) {
+            if (j < 2 || j > length(crrVar) - 1) stop(sprintf("The keyword \"TO\" is supposed to appear between variable names and not at the begin or the and of a variable list:\n%s\n\n", crrSPS))
+            crrVar <- c(crrVar[1:(j - 1)], allVar[seq(grep(crrVar[j - 1], allVar) + 1, grep(crrVar[j + 1], allVar) - 1, 1)], crrVar[(j + 1):length(crrVar)])
         }
-        vecVar
+        crrVar
     } else {
-        vecVar
+        crrVar
     }
 }
 

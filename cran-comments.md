@@ -1,21 +1,25 @@
 # CRAN Notes - jmvReadWrite
 
 ## Current version
-0.4.6
-* ensure that the `dataType` attribute is preserved / honoured by `write_omv` (earlier on, the data type
-  of a variable / column was determined by a logic and my have changed the class of this column)
-* fixed a bug leading to an error in `write_omv` when columns where completely empty (i.e., if they contained
-  only NAs; incl. the respective unit tests)
-* reduced cyclomatic complexity for `replace_omv`, `wide2long_omv`, and  `jmvAtt`
+0.5.0
+
+* `compute_omv`: calculate variables using the syntax of the SPSS-command `COMPUTE` or jamovi functions (SPSS-functions
+  are replaced by jamovi functions where this gives the same result, otherwise a Data variable is created and the result
+  is calculated); the expression(s) are parsed and evaluated column-wise
+* `recode_omv`: recode variables using the syntax of the SPSS-command `RECODE` (value lists, `THRU`, `LO` / `HI`,
+  `ELSE`, `SYSMIS`, `MISSING`, `COPY`, `INTO`, several variables / variable lists); recoding into a new variable
+  (`INTO`) is stored as jamovi "Transformed variable" (column type "Recoded" and an entry in the transforms of the data
+  set) if possible; long specifications are not stored in this way (jamovi would slow down substantially when these
+  transformation need to be re-calculated with every change of the data; a warning is issued, however with
+  `frcXfm = TRUE` storing as Transformed variable can be enforced)
+* `calculate_vars_omv`: general function that executes a block of SPSS-syntax (`COMPUTE`, `RECODE`, `IF`, and `DO IF`
+  ... `ELSE IF` ... `ELSE` ... `END IF` structures, also nested); `compute_omv` and `recode_omv` are shortcuts
+  for single commands
 
 ## Test environments
 * `devtools::check()`
-  - local (Ubuntu 22.04, R 4.4 x86_64-pc-linux-gnu): 0 errors, 0 warnings, 0 notes
-* `rhub::rc_submit(platforms=c("linux", "windows", "macos", "macos-arm64"))`
-  - linux (r-devel), windows (r-devel), macos (r-devel), macos-arm64 (r-devel):
-    0 errors, 0 warnings, 2 notes (about files found in the main directory; but these files are correctly excluded in .Rbuildignore which rhub doesn't seem to honour)
+  - local (Ubuntu 24.04, R 4.6 x86_64-pc-linux-gnu): 0 errors, 0 warnings, 0 notes
+* `rhub::rc_submit(platforms=c("linux", "windows", "macos-arm64", "mkl", "nold"))`
+  - linux (r-devel), windows (r-devel), macos-arm64 (r-devel), mkl, nold: Status: OK for these OSes / containers
 * `devtools::check_win_devel()`
-  - status: 0 errors, 0 warnings, 0 notes (status: OK)
-
-## R CMD check (on .tar.gz)
-* status: OK – no notes, no warnings and no errors
+  - Status: OK

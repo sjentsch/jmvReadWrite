@@ -97,252 +97,47 @@ Jentschke S (2026). <em>jmvReadWrite: Read and Write jamovi Files</em>. R packag
 <span><span class="va">data</span> <span class="op">&lt;-</span> <span class="fu">jmvReadWrite</span><span class="fu">::</span><span class="fu"><a href="reference/read_omv.html">read_omv</a></span><span class="op">(</span><span class="va">fleOMV</span><span class="op">)</span></span>
 <span><span class="co"># if the "jmv"-package is installed, we can run a test analysis with the data</span></span>
 <span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nchar.html" class="external-link">nzchar</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span>package <span class="op">=</span> <span class="st">"jmv"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
-<span>    <span class="fu">jmv</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/jmv/man/ANOVA.html" class="external-link">ANOVA</a></span><span class="op">(</span></span>
-<span>        formula <span class="op">=</span> <span class="va">len</span> <span class="op">~</span> <span class="va">supp</span> <span class="op">+</span> <span class="va">dose</span> <span class="op">+</span> <span class="va">supp</span><span class="op">:</span><span class="va">dose</span>,</span>
-<span>        data <span class="op">=</span> <span class="va">data</span>,</span>
-<span>        effectSize <span class="op">=</span> <span class="st">"omega"</span>,</span>
-<span>        modelTest <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>        homo <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>        norm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
-<span>    <span class="op">}</span></span></code></pre></div>
-<div class="jmv-results">
-<style>
-.jmv-results {
-    font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol";
-    color: #333333;
-    font-size: 12px;
-}
-.jmv-results h1, .jmv-results h2, .jmv-results h3,
-.jmv-results h4, .jmv-results h5, .jmv-results h6 {
-    font-family: inherit; font-weight: bold; border: none; padding: 0;
-    margin-top: 16px; margin-bottom: 12px; font-size: 110%; color: inherit;
-}
-.jmv-results h1 { font-size: 160%; color: #3E6DA9; margin-top: 24px; }
-.jmv-results h2 { font-size: 130%; color: #3E6DA9; margin-top: 24px; }
-.jmv-results table { width: auto; margin: 0; }
-.jmv-results th { font-weight: normal; }
-.jmv-results img { max-width: 100%; height: auto; }
-.jmv-results a { color: #3E6DA9; }
-</style>
-<h1>
-ANOVA
-</h1>
-<table data-quarto-disable-processing="true" style="border-collapse: collapse;" class="table">
-<thead>
-<tr>
-<th colspan="7" style="padding: 4px 8px 4px 0px; position: relative; text-align: left; border-bottom: 1px solid #333333;">
-ANOVA - len
-</th>
-</tr>
-<tr>
-<th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">
-</th>
-<th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">
-Sum of Squares
-</th>
-<th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">
-df
-</th>
-<th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">
-Mean Square
-</th>
-<th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">
-F
-</th>
-<th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">
-p
-</th>
-<th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">
-ω²
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="padding: 8px 8px 8px 8px; position: relative; text-align: left;">
-Overall model
-</td>
-<td style="padding: 8px 20px 8px 8px; position: relative; text-align: right;">
-2740.1
-</td>
-<td style="padding: 8px 20px 8px 8px; position: relative; text-align: right;">
-5
-</td>
-<td style="padding: 8px 20px 8px 8px; position: relative; text-align: right;">
-548.02
-</td>
-<td style="padding: 8px 20px 8px 8px; position: relative; text-align: right;">
-41.557
-</td>
-<td style="padding: 8px 20px 8px 8px; position: relative; text-align: right;">
-&lt; .001
-</td>
-<td style="padding: 4px 8px 4px 8px; position: relative;">
-</td>
-</tr>
-<tr>
-<td style="padding: 8px 8px 4px 8px; position: relative; text-align: left;">
-supp
-</td>
-<td style="padding: 8px 20px 4px 8px; position: relative; text-align: right;">
-205.4
-</td>
-<td style="padding: 8px 20px 4px 8px; position: relative; text-align: right;">
-1
-</td>
-<td style="padding: 8px 20px 4px 8px; position: relative; text-align: right;">
-205.35
-</td>
-<td style="padding: 8px 20px 4px 8px; position: relative; text-align: right;">
-15.572
-</td>
-<td style="padding: 8px 20px 4px 8px; position: relative; text-align: right;">
-&lt; .001
-</td>
-<td style="padding: 8px 20px 4px 8px; position: relative; text-align: right;">
-0.0555
-</td>
-</tr>
-<tr>
-<td style="padding: 4px 8px 4px 8px; position: relative; text-align: left;">
-dose
-</td>
-<td style="padding: 4px 20px 4px 8px; position: relative; text-align: right;">
-2426.4
-</td>
-<td style="padding: 4px 20px 4px 8px; position: relative; text-align: right;">
-2
-</td>
-<td style="padding: 4px 20px 4px 8px; position: relative; text-align: right;">
-1213.22
-</td>
-<td style="padding: 4px 20px 4px 8px; position: relative; text-align: right;">
-92.000
-</td>
-<td style="padding: 4px 20px 4px 8px; position: relative; text-align: right;">
-&lt; .001
-</td>
-<td style="padding: 4px 20px 4px 8px; position: relative; text-align: right;">
-0.6926
-</td>
-</tr>
-<tr>
-<td style="padding: 4px 8px 8px 8px; position: relative; text-align: left;">
-supp:dose
-</td>
-<td style="padding: 4px 20px 8px 8px; position: relative; text-align: right;">
-108.3
-</td>
-<td style="padding: 4px 20px 8px 8px; position: relative; text-align: right;">
-2
-</td>
-<td style="padding: 4px 20px 8px 8px; position: relative; text-align: right;">
-54.16
-</td>
-<td style="padding: 4px 20px 8px 8px; position: relative; text-align: right;">
-4.107
-</td>
-<td style="padding: 4px 20px 8px 8px; position: relative; text-align: right;">
-.022
-</td>
-<td style="padding: 4px 20px 8px 8px; position: relative; text-align: right;">
-0.0236
-</td>
-</tr>
-<tr>
-<td style="padding: 8px 8px 8px 8px; position: relative; text-align: left; border-bottom: 2px solid #333333;">
-Residuals
-</td>
-<td style="padding: 8px 20px 8px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">
-712.1
-</td>
-<td style="padding: 8px 20px 8px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">
-54
-</td>
-<td style="padding: 8px 20px 8px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">
-13.19
-</td>
-<td style="padding: 4px 8px 4px 8px; position: relative; border-bottom: 2px solid #333333;">
-</td>
-<td style="padding: 4px 8px 4px 8px; position: relative; border-bottom: 2px solid #333333;">
-</td>
-<td style="padding: 4px 8px 4px 8px; position: relative; border-bottom: 2px solid #333333;">
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-</p>
-<h2>
-Assumption Checks
-</h2>
-<table data-quarto-disable-processing="true" style="border-collapse: collapse;" class="table">
-<thead>
-<tr>
-<th colspan="4" style="padding: 4px 8px 4px 0px; position: relative; text-align: left; border-bottom: 1px solid #333333;">
-Homogeneity of Variances Test (Levene’s)
-</th>
-</tr>
-<tr>
-<th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">
-F
-</th>
-<th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">
-df1
-</th>
-<th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">
-df2
-</th>
-<th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">
-p
-</th>
-</tr>
-</thead>
-<tbody><tr>
-<td style="padding: 4px 20px 4px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">
-1.940
-</td>
-<td style="padding: 4px 20px 4px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">
-5
-</td>
-<td style="padding: 4px 20px 4px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">
-54
-</td>
-<td style="padding: 4px 20px 4px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">
-.103
-</td>
-</tr></tbody>
-</table>
-<p>
-</p>
-<table data-quarto-disable-processing="true" style="border-collapse: collapse;" class="table">
-<thead>
-<tr>
-<th colspan="2" style="padding: 4px 8px 4px 0px; position: relative; text-align: left; border-bottom: 1px solid #333333;">
-Normality Test (Shapiro-Wilk)
-</th>
-</tr>
-<tr>
-<th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">
-Statistic
-</th>
-<th style="padding: 4px 8px 4px 8px; position: relative; text-align: center; vertical-align: bottom; border-bottom: 1px solid #333333;">
-p
-</th>
-</tr>
-</thead>
-<tbody><tr>
-<td style="padding: 4px 20px 4px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">
-0.9850
-</td>
-<td style="padding: 4px 20px 4px 8px; position: relative; text-align: right; border-bottom: 2px solid #333333;">
-.669
-</td>
-</tr></tbody>
-</table>
-<p>
-</p>
-</div>
+<span>    <span class="va">result</span> <span class="op">&lt;-</span> <span class="fu">jmv</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/jmv/man/ANOVA.html" class="external-link">ANOVA</a></span><span class="op">(</span>formula <span class="op">=</span> <span class="va">len</span> <span class="op">~</span> <span class="va">supp</span> <span class="op">+</span> <span class="va">dose</span> <span class="op">+</span> <span class="va">supp</span><span class="op">:</span><span class="va">dose</span>,</span>
+<span>                         data <span class="op">=</span> <span class="va">data</span>,</span>
+<span>                         effectSize <span class="op">=</span> <span class="st">"omega"</span>,</span>
+<span>                         modelTest <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>                         homo <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>                         norm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">result</span><span class="op">)</span></span>
+<span>    <span class="co"># print is used in this vignette to enforce a text output, in R jmv::...</span></span>
+<span>    <span class="co"># can be run directly and the output is shown in the R console</span></span>
+<span><span class="op">}</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt;  ANOVA</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt;  ANOVA - len                                                                            </span></span>
+<span><span class="co">#&gt;  ────────────────────────────────────────────────────────────────────────────────────── </span></span>
+<span><span class="co">#&gt;                     Sum of Squares    df    Mean Square    F         p         ω²       </span></span>
+<span><span class="co">#&gt;  ────────────────────────────────────────────────────────────────────────────────────── </span></span>
+<span><span class="co">#&gt;    Overall model            2740.1     5         548.02    41.557    &lt; .001             </span></span>
+<span><span class="co">#&gt;    supp                      205.4     1         205.35    15.572    &lt; .001    0.0555   </span></span>
+<span><span class="co">#&gt;    dose                     2426.4     2        1213.22    92.000    &lt; .001    0.6926   </span></span>
+<span><span class="co">#&gt;    supp:dose                 108.3     2          54.16     4.107      .022    0.0236   </span></span>
+<span><span class="co">#&gt;    Residuals                 712.1    54          13.19                                 </span></span>
+<span><span class="co">#&gt;  ────────────────────────────────────────────────────────────────────────────────────── </span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt;  ASSUMPTION CHECKS</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt;  Homogeneity of Variances Test (Levene's) </span></span>
+<span><span class="co">#&gt;  ──────────────────────────────────────── </span></span>
+<span><span class="co">#&gt;    F        df1    df2    p      </span></span>
+<span><span class="co">#&gt;  ──────────────────────────────────────── </span></span>
+<span><span class="co">#&gt;    1.940      5     54    .103   </span></span>
+<span><span class="co">#&gt;  ──────────────────────────────────────── </span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt;  Normality Test (Shapiro-Wilk) </span></span>
+<span><span class="co">#&gt;  ───────────────────────────── </span></span>
+<span><span class="co">#&gt;    Statistic    p      </span></span>
+<span><span class="co">#&gt;  ───────────────────────────── </span></span>
+<span><span class="co">#&gt;       0.9850    .669   </span></span>
+<span><span class="co">#&gt;  ─────────────────────────────</span></span></code></pre></div>
 <p>Since version 0.2.0, <a href="https://sjentsch.github.io/jmvReadWrite/reference/read_omv.html"><code>read_omv</code></a> also extracts the syntax from analyses that you may have conducted in the jamovi-GUI and that are stored in the .omv-file. To extract them, you have to set the parameter <code>getSyn = TRUE</code> when calling <a href="https://sjentsch.github.io/jmvReadWrite/reference/read_omv.html"><code>read_omv</code></a> (default is <code>FALSE</code>). When the parameter is set, the analyses are stored in the attribute <code>syntax</code>. They can be used as shown in the following examples:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fleOMV</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"ToothGrowth.omv"</span>, package <span class="op">=</span> <span class="st">"jmvReadWrite"</span><span class="op">)</span></span>
@@ -422,6 +217,7 @@ p
 <li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/combine_cols_omv.html"><code>combine_cols_omv</code></a>: Combines the data from two columns into one. The function assumes that the data contained in the two columns are the same. It checks for (and thereby ensures) equality and replaces missing values in one column by replacing those with values from the second column (if those are not missing as well).</p></li>
 <li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/compute_omv.html"><code>compute_omv</code></a>: Creates a jamovi “Computed” variable from syntax. The syntax can be either jamovi functions (e.g., “[VAR] = MEAN(x, y, z)”) or SPSS syntax (which needs to be preceeded by “COMPUTE” and terminated with a “.”). SPSS syntax is converted into jamovi functions (as far as possible), if a conversion is not possible, a “Data” variable is created instead with the values for the SPSS function calculated.</p></li>
 <li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/convert_to_omv.html"><code>convert_to_omv</code></a>: Converts data sets from other file formats into jamovi-format. This function may be helpful if you have to convert a larger amount of files.</p></li>
+<li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/create_analyses_omv.html"><code>create_analyses_omv</code></a>: Adds analyses (based upon a character vector with jamovi-functions (jmv::…), such as those produced when the Syntax Mode is switched on in jamovi) to a data set.</p></li>
 <li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/describe_omv.html"><code>describe_omv</code></a>: Adds a title and a description to a data set. This function may be helpful for documenting what is contained in a data set, e.g. for publishing them in a repository such as OSF, or for generated data sets, e.g. those used in teaching.</p></li>
 <li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/distances_omv.html"><code>distances_omv</code></a>: Calculates a wide range of distances measures (for continuous, frequency or binary data). If can be determined, whether the calculation of the distances should be carried out between columns / variables or between rows / units of observation. The original data can be standardized before the distances are calculated.</p></li>
 <li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/label_vars_omv.html"><code>label_vars_omv</code></a>: Labels columns / variables in jamovi data files, using either a CSV file, a data frame (each containing two columns, one with the variable names, the other with the variable labels), or a character vector with the variable labels.</p></li>

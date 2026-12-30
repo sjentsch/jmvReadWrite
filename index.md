@@ -70,38 +70,48 @@ fleOMV <- system.file("extdata", "ToothGrowth.omv", package = "jmvReadWrite")
 data <- jmvReadWrite::read_omv(fleOMV)
 # if the "jmv"-package is installed, we can run a test analysis with the data
 if (nzchar(system.file(package = "jmv"))) {
-    jmv::ANOVA(
-        formula = len ~ supp + dose + supp:dose,
-        data = data,
-        effectSize = "omega",
-        modelTest = TRUE,
-        homo = TRUE,
-        norm = TRUE)
-    }
+    result <- jmv::ANOVA(formula = len ~ supp + dose + supp:dose,
+                         data = data,
+                         effectSize = "omega",
+                         modelTest = TRUE,
+                         homo = TRUE,
+                         norm = TRUE)
+    print(result)
+    # print is used in this vignette to enforce a text output, in R jmv::...
+    # can be run directly and the output is shown in the R console
+}
+#> 
+#>  ANOVA
+#> 
+#>  ANOVA - len                                                                            
+#>  ────────────────────────────────────────────────────────────────────────────────────── 
+#>                     Sum of Squares    df    Mean Square    F         p         ω²       
+#>  ────────────────────────────────────────────────────────────────────────────────────── 
+#>    Overall model            2740.1     5         548.02    41.557    < .001             
+#>    supp                      205.4     1         205.35    15.572    < .001    0.0555   
+#>    dose                     2426.4     2        1213.22    92.000    < .001    0.6926   
+#>    supp:dose                 108.3     2          54.16     4.107      .022    0.0236   
+#>    Residuals                 712.1    54          13.19                                 
+#>  ────────────────────────────────────────────────────────────────────────────────────── 
+#> 
+#> 
+#>  ASSUMPTION CHECKS
+#> 
+#>  Homogeneity of Variances Test (Levene's) 
+#>  ──────────────────────────────────────── 
+#>    F        df1    df2    p      
+#>  ──────────────────────────────────────── 
+#>    1.940      5     54    .103   
+#>  ──────────────────────────────────────── 
+#> 
+#> 
+#>  Normality Test (Shapiro-Wilk) 
+#>  ───────────────────────────── 
+#>    Statistic    p      
+#>  ───────────────────────────── 
+#>       0.9850    .669   
+#>  ─────────────────────────────
 ```
-
-# ANOVA
-
-| ANOVA - len   |                |     |             |        |         |        |
-|:--------------|---------------:|----:|------------:|-------:|--------:|--------|
-|               | Sum of Squares |  df | Mean Square |      F |       p | ω²     |
-| Overall model |         2740.1 |   5 |      548.02 | 41.557 | \< .001 |        |
-| supp          |          205.4 |   1 |      205.35 | 15.572 | \< .001 | 0.0555 |
-| dose          |         2426.4 |   2 |     1213.22 | 92.000 | \< .001 | 0.6926 |
-| supp:dose     |          108.3 |   2 |       54.16 |  4.107 |    .022 | 0.0236 |
-| Residuals     |          712.1 |  54 |       13.19 |        |         |        |
-
-## Assumption Checks
-
-| Homogeneity of Variances Test (Levene’s) |     |     |      |
-|-----------------------------------------:|----:|----:|-----:|
-|                                        F | df1 | df2 |    p |
-|                                    1.940 |   5 |  54 | .103 |
-
-| Normality Test (Shapiro-Wilk) |      |
-|------------------------------:|-----:|
-|                     Statistic |    p |
-|                        0.9850 | .669 |
 
 Since version 0.2.0,
 [`read_omv`](https://sjentsch.github.io/jmvReadWrite/reference/read_omv.html)
@@ -250,6 +260,11 @@ with data management tasks that are frequently required:
   Converts data sets from other file formats into jamovi-format. This
   function may be helpful if you have to convert a larger amount of
   files.
+
+- [`create_analyses_omv`](https://sjentsch.github.io/jmvReadWrite/reference/create_analyses_omv.html):
+  Adds analyses (based upon a character vector with jamovi-functions
+  (jmv::…), such as those produced when the Syntax Mode is switched on
+  in jamovi) to a data set.
 
 - [`describe_omv`](https://sjentsch.github.io/jmvReadWrite/reference/describe_omv.html):
   Adds a title and a description to a data set. This function may be

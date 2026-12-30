@@ -222,6 +222,16 @@ wide2long_omv <- function(dtaInp = NULL, fleOut = "", varLst = NULL, varExc = NU
     # in analyses, e.g. as random-effects-variable, and this wouldn't be possible if it were still marked as "ID")
     dtaFrm <- rmvID(dtaFrm, varID, hasID)
 
+    # if varTme was a variable vector, assign the names in it to the columns beginning with the time prefix
+    if (length(varTme) > 1) {
+        selClm <- grepl(paste0("^", pfxTme), names(dtaFrm))
+        if (sum(selClm) == length(varTme)) {
+            names(dtaFrm)[selClm] <- varTme
+        } else {
+            warning("The number of splits (defined by the variables in varLst and varSep) is not matching the length of varTme.")
+        }
+    }
+
     # rtnDta in globals.R (unified function to either write the data frame or return it)
     rtnDta(dtaFrm = dtaFrm, fleOut = fleOut, ...)
 }

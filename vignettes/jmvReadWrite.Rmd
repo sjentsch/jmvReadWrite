@@ -218,7 +218,7 @@ management tasks that are frequently required:
 
 * [`compute_omv`](https://sjentsch.github.io/jmvReadWrite/reference/compute_omv.html):
   Creates a jamovi "Computed" variable from syntax. The syntax can be either jamovi functions
-  (e.g., "[VAR] = MEAN(x, y, z)") or SPSS syntax (which needs to be preceeded by "COMPUTE" and
+  (e.g., "[VAR] = MEAN(x, y, z)") or SPSS syntax (which needs to be preceded by "COMPUTE" and
   terminated with a "."). SPSS syntax is converted into jamovi functions (as far as possible),
   if a conversion is not possible, a "Data" variable is created instead with the values for the
   SPSS function calculated.
@@ -268,8 +268,8 @@ management tasks that are frequently required:
 
 * [`recode_omv`](https://sjentsch.github.io/jmvReadWrite/reference/recode_omv.html):
   Creates a jamovi "Transformed" variable from syntax. The syntax (crrSyn) is SPSS syntax ("RECODE
-  ...", terminated with a "."). The SPSS syntax is converted into jamovi Tranformation (as far as
-  possible).
+  ...", terminated with a "."). The SPSS syntax is converted into a jamovi Transformed variable
+  (as far as possible).
 
 * [`sort_omv`](https://sjentsch.github.io/jmvReadWrite/reference/sort_omv.html):
   Sort a data set according to one or more variable(s).

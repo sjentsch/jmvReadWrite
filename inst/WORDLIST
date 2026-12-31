@@ -12,6 +12,8 @@ colligation
 cond
 com
 CR
+crrSPS
+crrSyn
 csv
 cyclomatic
 Czekanowski
@@ -32,6 +34,7 @@ fleInp
 fleOut
 fleSAV
 fleSPS
+fleSPV
 frcWrt
 Hamann
 idvar
@@ -69,6 +72,7 @@ RData
 rds
 readRDS
 retDbg
+Rj
 Rmd
 sagepub
 SAPA

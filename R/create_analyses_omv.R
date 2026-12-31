@@ -2,7 +2,7 @@
 #' (<https://www.jamovi.org>)
 #'
 #' @inheritParams aggregate_omv dtaInp fleOut usePkg selSet
-#' @param crrSyn Character vector with one or more analyses to be added (see Details; default: c())
+#' @param crrSyn Character vector with one or more analyses to be added (see Details; default: NULL)
 #' @param ...    Additional arguments passed on to methods; see Details below
 #'
 #' @return a data frame (only returned if `fleOut` is empty)
@@ -31,7 +31,7 @@
 #'
 #' @export create_analyses_omv
 #'
-create_analyses_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = c(), usePkg = c("foreign", "haven"), selSet = "", ...) {
+create_analyses_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, usePkg = c("foreign", "haven"), selSet = "", ...) {
 
     # check the input parameters: crrSyn needs to be given (and in the correct format)
     if (!is.character(crrSyn) || length(crrSyn) < 1 || !nzchar(crrSyn)) {
@@ -70,20 +70,19 @@ create_analyses_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = c(), usePkg
 }
 
 crtAnl <- function() {
-    options <- jmv:::anovaOptions$new()
     options <- eval(parse(text = "jmv:::anovaOptions$new()"))
 
-    o <- options$option('dep')
-    o$value <- 'len'
-    options$.__enclos_env__$private$.env$dep <- 'len'
+    o <- options$option("dep")
+    o$value <- "len"
+    options$.__enclos_env__$private$.env$dep <- "len"
 
-    o <- options$option('factors')
-    o$value <- list('supp', 'dose')
+    o <- options$option("factors")
+    o$value <- list("supp", "dose")
     options$.addOption(o)
 
     analysis <- jmv:::anovaClass$new(
         options = options,
-        data = ToothGrowth)
+        data = jmvReadWrite::ToothGrowth)
 
     analysis$.__enclos_env__$private$.analysisId <- 0
 
@@ -91,6 +90,6 @@ crtAnl <- function() {
     analysis$run()
     analysis$results
 
-    anaPB <- analysis$asProtoBuf(final=TRUE)
-    serialize(connection=NULL, anaPB)
+    anaPB <- analysis$asProtoBuf(final = TRUE)
+    serialize(connection = NULL, anaPB)
 }

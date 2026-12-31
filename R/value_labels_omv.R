@@ -58,8 +58,7 @@ value_labels_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = NULL, psvAnl =
                              selSet = "", ...) {
 
     if (!is.character(crrSyn) || length(crrSyn) == 0 || !all(nzchar(trimws(crrSyn)))) {
-        stop(paste("Calling value_labels_omv requires giving at least one VALUE LABELS- or ADD VALUE LABELS-command",
-                   "(as character; crrSyn)."))
+        stop("Calling value_labels_omv requires giving at least one VALUE LABELS- or ADD VALUE LABELS-command (in crrSyn).")
     }
 
     # check and import input data set (either as data frame or from a file)
@@ -257,7 +256,7 @@ setVlL <- function(crrCol = NULL, vluNew = character(0), lblNew = character(0), 
         datCod <- crrCol
         codLst <- sort(unique(crrCol[!is.na(crrCol)]))
     }
-    if (any(is.na(nmbNew))) return(list(col = NULL, msg = "the values to be labelled are not numbers"))
+    if (anyNA(nmbNew)) return(list(col = NULL, msg = "the values to be labelled are not numbers"))
     if (any(codLst %% 1 != 0) || any(nmbNew %% 1 != 0)) {
         return(list(col = NULL, msg = "jamovi can only label integer values"))
     }

@@ -202,7 +202,7 @@ write_omv <- function(dtaFrm = NULL, fleOut = "", wrtPtB = FALSE, frcWrt = FALSE
 #    if (wrtSyn) {
 #        if (!requireNamespace(c("jmvcore", "jmv"), quietly = TRUE)) {
 #            stop("Wrting syntax using write_omv requires jmv and jmvcore to be installed (restarting R may be required).")
-#        }    
+#        }
 #        lstSyn <- attr(data, "syntax")
 #        if (is.character(lstSyn)) lstSyn <- as.list(lstSyn)
 #        if (length(lstSyn) > 0 && all(sapply(lstSyn, is.character)) && all(sapply(lstSyn, function(x) grepl("^jmv::", x)))) {
@@ -211,12 +211,12 @@ write_omv <- function(dtaFrm = NULL, fleOut = "", wrtPtB = FALSE, frcWrt = FALSE
 #            for (i in seq_along(lstSyn)) {
 #                crrSyn <- strsplit(lstSyn[[i]], "\\(")[[1]]
 #                crrFnc <- strsplit(crrSyn[1], "::")[[1]]
-#                crrOpt <- do.call(eval(parse(text = paste0(crrFnc[1], ":::", gsub("^ANOVA$", "anova", crrFnc[2]), "Options")))$new, 
+#                crrOpt <- do.call(eval(parse(text = paste0(crrFnc[1], ":::", gsub("^ANOVA$", "anova", crrFnc[2]), "Options")))$new,
 #                                  clnArg(eval(parse(text = paste0("list(", paste0(crrSyn[-1], collapse = "("))))))
 #                if (!all(c("R6", "Options") %in% class(crrOpt)))
 #                    stop(sprintf("Error when creating analysis options for %s.", crrFnc[2]))
 #                crrAnl <- paste0(crrFnc[1], ":::", gsub("^ANOVA$", "anova", crrFnc[2]), "Class$new(options = crrOpt, data = NULL)")
-#                
+#
 #                if        (grepl("^empty$", lstSyn[[i]])) {
 
 #                } else if (grepl("^jmv::",  lstSyn[[i]])) {
@@ -558,21 +558,21 @@ rmvTmp <- function(fleNme = "") {
 
 clnArg <- function(crrOpt = list(), fncNme = "") {
     crrDta <- NULL
-    if (hasName(crrOpt, "data") && is.data.frame(crrOpt[["data"]]))
+    if (utils::hasName(crrOpt, "data") && is.data.frame(crrOpt[["data"]]))
         crrDta <- crrOpt[["data"]]
         crrOpt["data"] <- NULL
-    if (hasName(crrOpt, "formula")) {
-        if (!hasName(crrOpt, "dep"))
+    if (utils::hasName(crrOpt, "formula")) {
+        if (!utils::hasName(crrOpt, "dep"))
             crrOpt[["dep"]]        <- jmvcore::marshalFormula(formula = crrOpt[["formula"]], data = crrDta, from = "lhs", subset = "1", required = TRUE)
-        if (!hasName(crrOpt, "factors"))
+        if (!utils::hasName(crrOpt, "factors"))
             crrOpt[["factors"]]    <- jmvcore::marshalFormula(formula = crrOpt[["formula"]], data = crrDta, from = "rhs", type = "vars")
-        if (!hasName(crrOpt, "modelTerms")) 
+        if (!utils::hasName(crrOpt, "modelTerms"))
             crrOpt[["modelTerms"]] <- jmvcore::marshalFormula(formula = crrOpt[["formula"]], data = crrDta, from = "rhs", type = "terms")
         crrOpt["formula"] <- NULL
     }
     for (crrFld in c("emMeans", "modelTerms", "postHoc")) {
-        if (hasName(crrOpt, crrFld) && inherits(crrOpt[[crrFld]], "formula"))
-            crrOpt[[crrFld]] <- jmvcore::decomposeFormula(crrOpt[[crrFld]])     
+        if (utils::hasName(crrOpt, crrFld) && inherits(crrOpt[[crrFld]], "formula"))
+            crrOpt[[crrFld]] <- jmvcore::decomposeFormula(crrOpt[[crrFld]])
     }
 
     crrOpt
@@ -581,12 +581,12 @@ clnArg <- function(crrOpt = list(), fncNme = "") {
 #crtPB <- function(crrOpt = NULL) {
 #   nmePB <- c(names(crrOpt$options), ".ppi", "theme", "palette", "data")
 #   txtPB <- as.character(c())
-#   
+#
 #   for (n in nmePB) {
 #       if (n %in% names(crrOpt$options)) {
 #           crrVal <- crrOpt$option(n)$value
 ##      } else if () {
-#       
+#
 #       } else if (crrNme %in% "data") {
 #           disp()
 #       } else {
@@ -646,7 +646,7 @@ clnArg <- function(crrOpt = list(), fncNme = "") {
 #       } else if (is.null(crrVal)) {
 #           newPB$options[[i]]$o <- jamovi.coms.AnalysisOption.Other[[as.character(crrVal)]]
 #       } else if (is.numeric(crrVal) &&  all(crrVal %% 1 == 0)) {
-#           
+#
 #       } else if (is.numeric(crrVal) && !all(crrVal %% 1 == 0)) {
 
 #       }

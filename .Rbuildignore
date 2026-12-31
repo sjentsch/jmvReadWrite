@@ -17,6 +17,7 @@
 ^pkgdown$
 ^_pkgdown\.yml$
 ^README\.Rmd$
+^revdep$
 ^TrialSPSS
 ^TrialOMV
 ^TrialOther

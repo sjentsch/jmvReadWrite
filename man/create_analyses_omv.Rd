@@ -8,7 +8,7 @@
 create_analyses_omv(
   dtaInp = NULL,
   fleOut = "",
-  crrSyn = c(),
+  crrSyn = NULL,
   usePkg = c("foreign", "haven"),
   selSet = "",
   ...
@@ -21,7 +21,7 @@ create_analyses_omv(
 \item{fleOut}{Name of the data set / file to be written (including the path, if required; "FILE_OUT.omv";
 default: ""); if empty, the resulting data frame is returned instead.}
 
-\item{crrSyn}{Character vector with one or more analyses to be added (see Details; default: c())}
+\item{crrSyn}{Character vector with one or more analyses to be added (see Details; default: NULL)}
 
 \item{usePkg}{Name of the package: "foreign" or "haven" that shall be used to read SPSS, Stata, and SAS files;
 "foreign" is the default (it is included in base R), but "haven" is newer and more comprehensive; you

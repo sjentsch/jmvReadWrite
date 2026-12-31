@@ -234,7 +234,7 @@ spv2sps <- function(fleSPV = "", rmvInv = FALSE) {
 rdZIP <- function(fleZIP = "", fleCnt = "") {
     tmpDir <- tempfile("spv")
     dir.create(tmpDir)
-    on.exit(unlink(tmpDir, recursive = TRUE))
+    on.exit(unlink(tmpDir, recursive = TRUE), add = TRUE)
     zip::unzip(fleZIP, files = fleCnt, exdir = tmpDir, junkpaths = TRUE)
     fleTmp <- file.path(tmpDir, basename(fleCnt))
 
@@ -322,8 +322,9 @@ fndErr <- function(txtSPS = character(0), lneErr = 1) {
         namCmd <- toupper(strSpl(strSpl(crrErr, "Command name: ")[2], "\\.")[1])
         lstEnd(which(startsWith(prvSPS, namCmd)))
     } else if (grepl("(Text|Fehler.*Text): ", crrErr) && nzchar(strSpl(strSpl(crrErr, "Text: ")[2], "\\.")[1])) {
-        lneTxt <- which(vapply(prvSPS, function(x) grepl(toupper(strSpl(strSpl(crrErr, "Text: ")[2], "\\.")[1]), x,
-                                                         fixed = TRUE), logical(1)))
+        lneTxt <- which(vapply(prvSPS,
+                               function(x) grepl(toupper(strSpl(strSpl(crrErr, "Text: ")[2], "\\.")[1]), x, fixed = TRUE),
+                               logical(1)))
         lstEnd(lneTxt[nzchar(prvSPS[lneTxt])])
     } else if (grepl("All the files in ", crrErr)) {
         lstEnd(which(startsWith(prvSPS, toupper(strSpl(strSpl(crrErr, "All the files in ")[2], " ")[1]))))
@@ -967,7 +968,7 @@ hasKwd <- function(crrSPS = character(0), begKey = "", kwdPtn = "") {
 # flags for options that are selected by keywords in a subcommand (subKey): tblKwd is a named vector with the options
 # and the keywords, ALL selects all of them, DEFAULT those in dflOpt; if there is no such subcommand, the options
 # in noSub are selected
-stsFlg <- function(crrSPS = character(0), subKey = "", tblKwd = c(), dflOpt = character(0), noSub = dflOpt) {
+stsFlg <- function(crrSPS = character(0), subKey = "", tblKwd = NULL, dflOpt = character(0), noSub = dflOpt) {
     hasSub <- any(grepl(subKey, crrSPS))
     outFlg <- lapply(names(tblKwd), function(x) {
         if (!hasSub) return(x %in% noSub)
@@ -1047,7 +1048,7 @@ cnvTtt <- function(crrSPS = character(0), crrVar = list(), crrTyp = "", dtaFrm =
         grpVar <- crrVar[[2]][1]
         if (length(grpVar) == 0 || is.na(grpVar)) return(NULL)
         # the groups that are compared (SPSS: two values; one value is a cut point that is not available in jmv)
-        grpVlu <- grpVal(crrSPS[grepl(ifelse(crrTyp == "tti", "GROUPS\\s*=", "M-W"), crrSPS)][1])
+        grpVlu <- grpVal(grep(ifelse(crrTyp == "tti", "GROUPS\\s*=", "M-W"), crrSPS, value = TRUE)[1])
         if (length(grpVlu) >= 2) {
             crrFlt <- sprintf("%s %%in%% c(%s)", fmtNme(grpVar),
                               paste(fmtVlu(dtaFrm[[grpVar]], grpVlu), collapse = ", "))
@@ -1137,7 +1138,7 @@ vldFlt <- function(fltCnd = "", dtaFrm = NULL, crrCmd = "") {
 
 # ANOVAs: ONEWAY and UNIANOVA / GLM (one dependent variable) with one factor (jmv::anovaOneW), several factors
 # (jmv::ANOVA), and covariates (jmv::ancova); GLM with WSFACTOR (jmv::anovaRM)
-cnvAnv <- function(crrSPS = character(0), crrVar = list(), crrTyp = "", crrNmV = c()) {
+cnvAnv <- function(crrSPS = character(0), crrVar = list(), crrTyp = "", crrNmV = NULL) {
     prtKwd <- function(inpPtn) hasKwd(crrSPS, "^PRINT|^STATISTICS", inpPtn)
     zRes   <- any(grepl("^SAVE\\s*=\\s*ZRESID$", crrSPS))
     if        (crrTyp == "onw" && crrNmV[2] == 1 && crrNmV[3] == 0) {
@@ -1288,9 +1289,9 @@ getVar <- function(crrSPS = character(0), dtaFrm = NULL) {
             !is.na(mtcVar) && !is.numeric(dtaFrm[[mtcVar]])
         }, logical(1))
         crrVar <- c(getLst(crrSPS, c("^DEPENDENT", "=")), if (any(isFct)) c("BY", idvVar[isFct]),
-                    if (any(!isFct)) c("WITH", idvVar[!isFct]))
+                    if (!all(isFct)) c("WITH", idvVar[!isFct]))
     } else if (any(grepl("VARIABLES", crrSPS))) {
-        lneVar <- strSpl(crrSPS[grepl("VARIABLES", crrSPS)][1], "VARIABLES\\s?")[2]
+        lneVar <- strSpl(grep("VARIABLES", crrSPS, value = TRUE)[1], "VARIABLES\\s?")[2]
         lneVar <- gsub("REPORTMISSING\\s*=\\s*NO\\s*", "", lneVar)
         lneVar <- gsub("MISSING\\s*=\\s*[A-Za-z]+\\s*", "", lneVar)
         lneVar <- gsub("DISPLAY\\s*=\\s*[A-Za-z]+\\s*", "", lneVar)
@@ -1299,7 +1300,7 @@ getVar <- function(crrSPS = character(0), dtaFrm = NULL) {
             crrVar <- c(crrVar, "BY", getLst(crrSPS[1], c("^T-TEST\\s+GROUPS=", "\\(.*?\\)")))
         }
     } else if (any(grepl("TABLES\\s*=", crrSPS))) {
-        crrVar <- strSpl(gsub("=", "", strSpl(crrSPS[grepl("TABLES", crrSPS)][1], "TABLES\\s?")[2]), "\\s+")
+        crrVar <- strSpl(gsub("=", "", strSpl(grep("TABLES", crrSPS, value = TRUE)[1], "TABLES\\s?")[2]), "\\s+")
     } else {
         # afterwards, go through a list with less common keywords to match and remove
         for (begKey in list(c("COUNT", "^.*?=\\s*", "\\(.*?\\)$"), c("^GLM\\s+"), c("^K-S\\(NORMAL\\)="),
@@ -1336,7 +1337,7 @@ getVar <- function(crrSPS = character(0), dtaFrm = NULL) {
 }
 
 # extracts a list from the subcommands that begin with begKey[1] (all elements of begKey are removed from it)
-getLst <- function(crrSPS = character(0), begKey = c(), splLst = TRUE) {
+getLst <- function(crrSPS = character(0), begKey = NULL, splLst = TRUE) {
     vecLst <- crrSPS[grepl(begKey[1], crrSPS)]
     for (j in seq_along(begKey)) vecLst <- trimws(gsub(begKey[j], "", vecLst))
     if (splLst) strSpl(vecLst, "\\s+|,") else vecLst
@@ -1435,7 +1436,7 @@ getRpM <- function(crrSPS = character(0), inpVar = character(0)) {
 # the blocks of REGRESSION (each METHOD-subcommand adds a block; jmv does not support BACKWARD, REMOVE, and TEST)
 getBlk <- function(crrSPS = character(0), crrVar = list(), dtaFrm = NULL) {
     outBlk <- list()
-    for (crrLne in crrSPS[grepl("^METHOD\\s*=", crrSPS)]) {
+    for (crrLne in grep("^METHOD\\s*=", crrSPS, value = TRUE)) {
         if (grepl("^METHOD\\s*=\\s*(BACKWARD|REMOVE|TEST)", crrLne)) {
             warning("REGRESSION: The METHODs BACKWARD, REMOVE and TEST are currently not implemented.", call. = FALSE)
             next
@@ -1546,7 +1547,7 @@ argCI <- function(crrSPS = character(0), ci4ES = FALSE, ci4Std = FALSE, ci4EMM =
 
 # contrasts
 argCon <- function(crrSPS = character(0)) {
-    lstCon <- lapply(crrSPS[grepl("^CONTRAST", crrSPS)], function(x) {
+    lstCon <- lapply(grep("^CONTRAST", crrSPS, value = TRUE), function(x) {
         splCon <- strSpl(sub("^CONTRAST\\(", "", x), "\\)\\s*=")
         list(var = splCon[1], type = sub("special", "deviation", tolower(strSpl(splCon[2], "\\(")[1])))
     })
@@ -1556,7 +1557,7 @@ argCon <- function(crrSPS = character(0)) {
 
 # estimated marginal means (PLOT = PROFILE (...) ERRORBAR = ...)
 argEmm <- function(crrSPS = character(0)) {
-    lnePlt <- crrSPS[grepl("^PLOT.*PROFILE", crrSPS)][1]
+    lnePlt <- grep("^PLOT.*PROFILE", crrSPS, value = TRUE)[1]
     trmEmm <- strSpl(sub("\\).*$", "", sub("^[^(]*\\(", "", lnePlt)), "\\s+")
     errBar <- ifelse(grepl("ERRORBAR", lnePlt),
                      tolower(sub("^NO$", "NONE", strSpl(sub("^.*ERRORBAR\\s*=\\s*", "", lnePlt), "\\(|\\s+")[1])), "ci")
@@ -1677,8 +1678,8 @@ argSS <- function(crrSPS = character(0), crrFnc = "") {
 # percentiles and quantiles: EXAMINE: PERCENTILES(10,50,90)=EMPIRICAL, FREQUENCIES: PERCENTILES=10 50 90 and NTILES=4
 argTls <- function(crrSPS = character(0)) {
     outTls <- list()
-    lnePct <- crrSPS[grepl("^PERCENTILES", crrSPS)][1]
-    lneNtl <- crrSPS[grepl("^NTILES", crrSPS)][1]
+    lnePct <- grep("^PERCENTILES", crrSPS, value = TRUE)[1]
+    lneNtl <- grep("^NTILES", crrSPS, value = TRUE)[1]
     if (!is.na(lnePct)) {
         valPct <- sub("^[^=]*=", "", lnePct)
         if (grepl("\\(", lnePct)) valPct <- sub("\\).*$", "", sub("^[^(]*\\(", "", lnePct))
@@ -1705,7 +1706,7 @@ fmtNme <- function(inpNme = character(0)) {
 
 # variables: one variable as name, several as vars(a, b); NULL if there are none
 fmtVar <- function(inpVar = character(0)) {
-    if (length(inpVar) == 0 || any(is.na(inpVar))) return(NULL)
+    if (length(inpVar) == 0 || anyNA(inpVar)) return(NULL)
 
     rawTxt(ifelse(length(inpVar) > 1, paste0("vars(", paste(fmtNme(inpVar), collapse = ", "), ")"), fmtNme(inpVar)))
 }

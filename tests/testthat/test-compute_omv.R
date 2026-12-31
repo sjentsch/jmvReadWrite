@@ -586,7 +586,7 @@ test_that("compute_omv works", {
                                   rowMeans(dtaFnC[, c("m", "z")], na.rm = TRUE)))),
                    # CONCAT(…)	… + … + …
                    list("CONCAT(n, \"_\", s)", "n + \"_\" + s", "character",
-                        list(list(quote(as.vector(cl4Chk)), sub("NA", "", paste0(dtaFnC$n, "_", dtaFnC$s))))),
+                        list(list(quote(as.vector(cl4Chk)), sub("NA", "", paste0(dtaFnC$n, "_", dtaFnC$s), fixed = TRUE)))),
                    # LAG(…)	-> OFFSET(…)
                    list("LAG(x)",    "OFFSET(x, 1)", "double",
                         list(list(quote(mean(cl4Chk, na.rm = TRUE)),      -0.0074114216),

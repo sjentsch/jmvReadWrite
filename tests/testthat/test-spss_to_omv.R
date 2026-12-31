@@ -123,7 +123,7 @@ test_that("sps2jmv executes data modifications and converts analyses", {
     expect_identical(crrJMV, structure(c("# SPSS: WEIGHT BY x.", "# This SPSS-command is not (yet) implemented."),
                                        dataset = dtaFrm))
     expect_warning(crrJMV <- sps2jmv("FACTOR VARIABLES=x y.", dtaFrm), "not \\(yet\\) converted")
-    expect_true(any(grepl("jmv::pca or jmv::efa", crrJMV)))
+    expect_true(any(grepl("jmv::pca or jmv::efa", crrJMV, fixed = TRUE)))
 
     # analyses with variables that are not in the data are commented out (unless runMsV is set)
     expect_warning(crrJMV <- sps2jmv("DESCRIPTIVES VARIABLES=x nope.", dtaFrm), "not contained")
@@ -132,7 +132,7 @@ test_that("sps2jmv executes data modifications and converts analyses", {
     expect_true(any(grepl("^jmv::descriptives\\(", crrJMV)))
 
     # DELETE VARIABLES
-    expect_identical(names(attr(sps2jmv("DELETE VARIABLES y.", dtaFrm), "dataset")), c("Group", "x"))
+    expect_named(attr(sps2jmv("DELETE VARIABLES y.", dtaFrm), "dataset"), c("Group", "x"))
     # errors in COMPUTE are not tolerated
     expect_error(sps2jmv("COMPUTE z = nope + 1.", dtaFrm), "could not be executed")
     expect_error(sps2jmv(character(0), dtaFrm), "requires a character vector")
@@ -210,10 +210,9 @@ test_that("sps2jmv assigns value labels and issues warnings if they can't be app
     expect_true(any(grepl("^# SPSS: VALUE LABELS g", crrJMV)))
     expect_warning(crrJMV <- sps2jmv("VALUE LABELS zz 1 'a'.", dtaFrm),
                    "SPSS-command no. 1: Variable\\(s\\) \"zz\" not contained in the data")
-    expect_true(any(grepl("not \\(or only partly\\) applied", crrJMV)))
+    expect_true(any(grepl("not (or only partly) applied", crrJMV, fixed = TRUE)))
     expect_identical(attr(crrJMV, "dataset")$g, dtaFrm$g)
     # the labels of the filter variable are ignored
     fltJMV <- sps2jmv("VALUE LABELS filter_$ 0 'Not Selected' 1 'Selected'.", data.frame(filter__ = c(0, 1)))
     expect_identical(attr(fltJMV, "dataset")$filter__, c(0, 1))
 })
-

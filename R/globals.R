@@ -173,15 +173,20 @@ cnvCol <- function(crrCol = NULL, tgtTyp = "character") {
     if (is.numeric(crrCol) && tgtTyp ==  "integer") crrCol <- round(crrCol)
     # actual conversion; jamovi stores factors differently depending on whether they have the dataType Integer or Text
     if (is.factor(crrCol) && tgtTyp %in% c("integer", "numeric")) {
+        # the attribute "values" contains the codes of the levels (e.g., 1 = "male", 2 = "female")
+        if (length(crrAtt[["values"]]) == nlevels(crrCol) && nlevels(crrCol) > 0) {
+            crrCol <- methods::as(crrAtt[["values"]][as.integer(crrCol)], tgtTyp)
+        } else {
         crrCol <- if (intFnC(crrCol)) methods::as(as.character(crrCol), tgtTyp) else as.integer(crrCol) - 1L
+        }
     } else if (tgtTyp == "factor") {
         # tibble: conversion if the source is a column with the type dbl+lbl
         if ("labels" %in% names(crrAtt)) {
-            crrCol <- factor(crrCol, levels = unname(crrAtt$labels), labels = names(crrAtt$labels))
+            crrCol <- fctVlL(crrCol, unname(crrAtt$labels), names(crrAtt$labels))
             dffAtt <- setdiff(dffAtt, "labels")
         # foreign: conversion if the source is a column that has the attribute "value.labels"
         } else if ("value.labels" %in% names(crrAtt)) {
-            crrCol <- factor(crrCol, levels = unname(crrAtt[["value.labels"]]), labels = cnvUTF(names(crrAtt[["value.labels"]])))
+            crrCol <- fctVlL(crrCol, unname(crrAtt[["value.labels"]]), cnvUTF(names(crrAtt[["value.labels"]])))
             dffAtt <- setdiff(dffAtt, "value.labels")
         # “usual” columns (without specified attributes)
         } else {
@@ -193,6 +198,33 @@ cnvCol <- function(crrCol = NULL, tgtTyp = "character") {
     if (length(dffAtt) > 0) crrCol <- setAtt(attLst = dffAtt, inpObj = crrAtt, outObj = as.data.frame(crrCol))[[1]]
 
     crrCol
+}
+
+# a factor from values (crrVlu), the values that have a label (lblVlu) and their labels (lblNme); the levels are sorted
+# by the values. Values that occur in the data but have no label obtain the value as label (as in SPSS and jamovi),
+# labelled values that don't occur in the data are retained (and the attribute "jmv-retain-unused" is set). If the
+# values are integers, they are stored in the attribute "values" (the codes of the levels, see read_omv).
+fctVlL <- function(crrVlu = NULL, lblVlu = NULL, lblNme = character(0)) {
+    crrVlu <- as.vector(unclass(crrVlu))
+    lblVlu <- as.vector(unclass(lblVlu))
+    if (is.character(crrVlu)) {
+        crrVlu <- trimws(crrVlu)
+        lblVlu <- trimws(lblVlu)
+    }
+    allVlu <- sort(unique(c(lblVlu, crrVlu[!is.na(crrVlu)])))
+    mtcLbl <- match(allVlu, lblVlu)
+    allNme <- ifelse(is.na(mtcLbl),
+                     vapply(allVlu, function(x) format(x, scientific = FALSE, trim = TRUE), character(1),
+                            USE.NAMES = FALSE),
+                     lblNme[mtcLbl])
+    # the labels are the levels and have to be unique
+    dupNme <- duplicated(allNme) | duplicated(allNme, fromLast = TRUE)
+    allNme[dupNme] <- paste0(allNme[dupNme], " (", allVlu[dupNme], ")")
+    outCol <- factor(match(crrVlu, allVlu), levels = seq_along(allVlu), labels = allNme)
+    if (is.numeric(allVlu) && all(allVlu %% 1 == 0)) attr(outCol, "values") <- as.integer(allVlu)
+    if (!all(allVlu %in% crrVlu)) attr(outCol, "jmv-retain-unused") <- TRUE
+
+    outCol
 }
 
 intFnC <- function(crrCol = NULL) {
@@ -391,7 +423,8 @@ setAtt <- function(attLst = NULL, inpObj = NULL, outObj = NULL) {
 rmvAtt <- function(attObj = NULL, att2Rm = NULL) {
     if (is.null(att2Rm))
         att2Rm <- setdiff(names(attributes(attObj)),
-                          c("class", "comment", "dim", "jmv-id", "jmv-desc", "levels", "names", "row.names", "values"))
+                          c("class", "comment", "dim", "jmv-id", "jmv-desc", "jmv-retain-unused", "levels", "names", "row.names",
+                            "values"))
     for (crrAtt in att2Rm) {
         attr(attObj, crrAtt) <- NULL
     }
@@ -772,7 +805,8 @@ stmSpl <- function(crrSyn = "") {
     synLns <- synLns[!grepl("^\\s*\\*", synLns) & nzchar(trimws(synLns))]
     for (i in seq_len(max(length(synLns) - 1, 0))) {
         if (!grepl("\\.\\s*$", synLns[i]) &&
-            grepl("^\\s*(COMPUTE|RECODE|DO\\s+IF|ELSE|END\\s+IF|IF|EXECUTE|COMMENT)\\b", synLns[i + 1], ignore.case = TRUE)) {
+            grepl(paste0("^\\s*(COMPUTE|RECODE|DO\\s+IF|ELSE|END\\s+IF|IF|EXECUTE|COMMENT|VALUE\\s+LABELS|",
+                         "ADD\\s+VALUE\\s+LABELS)\\b"), synLns[i + 1], ignore.case = TRUE)) {
             synLns[i] <- paste0(synLns[i], ".")
         }
     }

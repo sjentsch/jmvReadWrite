@@ -561,7 +561,10 @@ cnvInp <- function(crrCol = NULL, txtFct = FALSE) {
             crrCol <- as.character(crrCol)
         } else {
             crrLvl <- levels(crrCol)
-            if (length(crrLvl) > 0 && !anyNA(suppressWarnings(as.numeric(crrLvl)))) {
+            # the attribute "values" contains the codes of the levels (e.g., 1 = "male", 2 = "female")
+            if (length(attr(crrCol, "values")) == length(crrLvl) && length(crrLvl) > 0) {
+                crrCol <- as.numeric(attr(crrCol, "values"))[as.integer(crrCol)]
+            } else if (length(crrLvl) > 0 && !anyNA(suppressWarnings(as.numeric(crrLvl)))) {
                 crrCol <- as.numeric(crrLvl)[as.integer(crrCol)]
             } else {
                 crrCol <- as.character(crrCol)

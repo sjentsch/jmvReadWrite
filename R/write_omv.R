@@ -123,6 +123,11 @@ write_omv <- function(dtaFrm = NULL, fleOut = "", wrtPtB = FALSE, frcWrt = FALSE
         # the first ("jmv-desc") takes precedence, if all are NULL, the content of mtaDta$fields serves as fallback-option
         mtaDta$fields[[i]][["description"]] <- c(attr(dtaFrm[[i]], "jmv-desc"), mtaDta$fields[[i]][["description"]], attr(dtaFrm[[i]], "label"))[1]
 
+        # "jmv-retain-unused" (Rj; the switch "Retain unused levels in analyses") is the inverse of trimLevels
+        if (chkAtt(dtaFrm[[i]], "jmv-retain-unused")) {
+            mtaDta$fields[[i]][["trimLevels"]] <- !isTRUE(attr(dtaFrm[[i]], "jmv-retain-unused"))
+        }
+
         # remove atrributes that are only used with specific columnTypes
         mtaDta$fields[[i]] <- rmvMta(mtaDta$fields[[i]], dtaFrm[[i]])
 
@@ -323,16 +328,20 @@ dscDnT <- function(crrCol = NULL, crrNme = "") {
 
 xtdCol <- function(crrCol = NULL, crrNme = "") {
     crrLvl <- levels(crrCol)
-    # ensure that the "values" attribute is correct
-    if (chkAtt(crrCol, "values") && all(grepl("^\\d+$", crrLvl)) &&
-      !identical(attr(crrCol, "values"), as.integer(attr(crrCol, "levels")))) {
+    # ensure that the "values" attribute (the codes of the levels) is correct: it has the same length as the levels, and
+    # if all levels are numbers, they are the values
+    if (chkAtt(crrCol, "values") && (length(attr(crrCol, "values")) != length(crrLvl) ||
+      (all(grepl("^\\d+$", crrLvl)) && !identical(attr(crrCol, "values"), as.integer(attr(crrCol, "levels")))))) {
         clsRmv()
         stop(sprintf(paste("\"values\"-attribute with unexpected values found for column \"%s\".",
                            "Please send the file to sebastian.jentschke@uib.no for debugging."), crrNme))
     }
 
+    # columns that have the codes of the levels stored in the attribute "values" (the labels can be different from the codes)
+    if        (chkAtt(crrCol, "values") && !identical(crrLvl, c("FALSE", "TRUE"))) {
+        list(labels = lapply(seq_along(crrLvl), function(l) list(as.integer(attr(crrCol, "values")[l]), crrLvl[l], crrLvl[l], FALSE)))
     # columns that have previously been logical or where all factor levels can be converted to integer
-    if        (chkAtt(crrCol, "dataType", "Integer") && identical(crrLvl, c("FALSE", "TRUE"))) {
+    } else if (chkAtt(crrCol, "dataType", "Integer") && identical(crrLvl, c("FALSE", "TRUE"))) {
         list(labels = lapply(c(TRUE, FALSE),    function(l) list(as.integer(l), as.character(l), as.character(l), FALSE)))
     } else if (chkAtt(crrCol, "dataType", "Integer") && intFnC(crrLvl)) {
         list(labels = lapply(crrLvl,            function(l) list(as.integer(l),              l,               l,  FALSE)))

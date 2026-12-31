@@ -11,6 +11,9 @@ spss_to_omv(
   crrSPS = NULL,
   fleOut = "",
   usePkg = c("foreign", "haven"),
+  frcXfm = FALSE,
+  runMsV = FALSE,
+  rmvInv = FALSE,
   ...
 )
 }
@@ -21,6 +24,10 @@ jamovi-syntax (jmv::...) and stored as jamovi files (}.omv) containing the conve
 \item{fleSPS}{SPSS-syntax file (\emph{.sps) that are converted into jamovi-syntax and stored as jamovi files (}.omv)
 containing the converted analyses}
 
+\item{crrSPS}{SPSS-syntax given directly as character vector (one command or one line per element); the location
+of the SPSS data file can be given as attribute "datafile" (alternatively, it has to be contained in
+the syntax, i.e., in a \verb{GET FILE} or \verb{GET DATA} command)}
+
 \item{fleOut}{Name of the data set / file to be written (including the path, if required; "FILE_OUT.omv";
 default: ""); if empty, the resulting data frame is returned instead.}
 
@@ -28,16 +35,22 @@ default: ""); if empty, the resulting data frame is returned instead.}
 "foreign" is the default (it is included in base R), but "haven" is newer and more comprehensive; you
 may have to install using \code{install.packages("haven", dep = TRUE)}.}
 
-\item{...}{Additional arguments passed on to methods; see Details below}
-
 \item{frcXfm}{Whether \code{RECODE} into a new variable is stored as a jamovi "Transformed variable" even if the
 specification is long (TRUE / FALSE; default: FALSE; see \code{\link[=recode_omv]{recode_omv()}})}
 
-\item{psvAnl}{Whether analyses that are contained in the input file shall be transferred to the output file (TRUE /
-FALSE; default: FALSE)}
+\item{runMsV}{Whether analyses that contain variables that are not in the data set are run with the missing
+variables excluded (TRUE) or commented out (FALSE; default)}
+
+\item{rmvInv}{Whether lines in the output of SPSS (fleSPV) that can't be interpreted (e.g., unknown warnings or
+errors) are removed (TRUE) or cause an error (FALSE; default)}
+
+\item{...}{Additional arguments passed on to methods; see Details below}
 }
 \value{
-a data frame (only returned if \code{fleOut} is empty) that contains the calculated and recoded variable(s)
+a named list (the names are the names of the SPSS data files, in case of several data files, the analyses
+are distributed between them). Each element is a character vector with the converted jamovi-syntax
+(jmv::...) and contains the data set after the modifications that were done in the syntax (e.g., COMPUTE,
+RECODE) in the attribute "dataset"
 }
 \description{
 Convert SPSS with existing analyses into .omv-files for the statistical spreadsheet 'jamovi'
@@ -46,16 +59,20 @@ Convert SPSS with existing analyses into .omv-files for the statistical spreadsh
 \details{
 \itemize{
 \item \code{spss_to_omv} employs several steps for converting the existing SPSS analyses. These analyses are either extracted
-from SPSS-output files (*.spv) and from there converted into SPSS-syntax or given directly (either as file via
+from SPSS-output-files (*.spv) and from there converted into SPSS-syntax or given directly (either as file via
 fleSPS or as code via crrSPS). The SPSS-syntax is then converted into jamovi-syntax (jmv::..) and finally stored as
-analyses (using \code{\link[=create_analyes_omv]{create_analyes_omv()}}).
+analyses (using \code{\link[=create_analyses_omv]{create_analyses_omv()}}; since this function is not yet available, the converted
+syntax is currently returned and \code{fleOut} is not yet used).
+\item Exactly one of fleSPV, fleSPS, and crrSPS has to be given.
+\item The commands \code{COMPUTE}, \code{RECODE}, \code{IF}, and \verb{DO IF} ... \verb{END IF} are executed on the data set using
+\code{\link[=calculate_vars_omv]{calculate_vars_omv()}}; if that fails, an error is thrown (the following analyses would be based on
+a wrong data set). \code{FILTER}, \verb{USE ALL}, \verb{DELETE VARIABLES}, and \verb{SORT CASES} are applied as well. SPSS-commands
+that are not (yet) converted lead to a warning and are included as comment in the converted syntax.
 \item SPSS-files and the syntax contained in them can involve several data files. In such case, the extracted analyses
 are distributed between the same data files, and a warning is issued.
-\item The SPSS data files need to be either in the place referred to in the SPSS files (full path), or the directory
-where the file used as input (fleSPV or fleSPS) are located. If they are not found in either place, an error is
-thrown.
-\item The resulting jamovi files will be stored replacing the extension of the data files (\emph{.sav or any other valid data
-file) with the extension for jamovi files (}.omv).
+\item The SPSS data files need to be either in the place referred to in the SPSS files (full path), the directory
+where the file used as input (fleSPV or fleSPS) is located, or the current working directory. If they are not
+found in any of these places, an error is thrown.
 }
 }
 \seealso{

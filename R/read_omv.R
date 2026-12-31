@@ -133,6 +133,10 @@ read_omv <- function(fleInp = "", useFlt = FALSE, rmMsVl = FALSE, sveAtt = TRUE,
         dtaFrm[[crrNme]] <- valLbl(crrCol, mtaCol, xtdDta)
         if (chkFld(mtaCol, "measureType", "ID")) attr(dtaFrm[[crrNme]], "jmv-id")   <- TRUE
         if (chkFld(mtaCol, "description", ".+")) attr(dtaFrm[[crrNme]], "jmv-desc") <- mtaCol[["description"]]
+        # "jmv-retain-unused" (jamovi / Rj; the switch "Retain unused levels in analyses") is the inverse of trimLevels
+        if ((is.factor(dtaFrm[[crrNme]]) || is.logical(dtaFrm[[crrNme]])) && isFALSE(mtaCol[["trimLevels"]])) {
+            attr(dtaFrm[[crrNme]], "jmv-retain-unused") <- TRUE
+        }
         if (chkFld(mtaCol, "columnType", "Filter") || chkFld(mtaCol, "name", "^Filter [0-9]+$")) fltLst <- c(fltLst, i)
 
         if (sveAtt) {
@@ -244,9 +248,9 @@ valLbl <- function(crrCol = NULL, mtaCol = NULL, xtdDta = NULL) {
                                      ordered = chkFld(mtaCol, "measureType", "Ordinal"))
             if (identical(sort(levels(crrCol)), c("0", "1")))        crrCol <- as.logical(gsub("^1$", "TRUE", gsub("^0$", "FALSE", crrCol)))
             if (identical(sort(levels(crrCol)), c("FALSE", "TRUE"))) crrCol <- as.logical(crrCol)
-            if (!is.logical(crrCol) && chkFld(mtaCol, "dataType", "Integer") &&
-              all(vapply(xtdDta[[crrNme]]$labels, function(m) grepl("^\\d+$", m[2]) && m[1] == as.integer(m[2]), logical(1)))) {
-                attr(crrCol, "values") <- unlist(lapply(xtdDta[[crrNme]]$labels, function(m) m[1]))
+            # integer columns: the attribute "values" contains the codes of the levels (which can be different from the labels)
+            if (!is.logical(crrCol) && chkFld(mtaCol, "dataType", "Integer")) {
+                attr(crrCol, "values") <- as.integer(unlist(lapply(xtdDta[[crrNme]]$labels, function(m) m[1])))
             }
         } else {
             stop(sprintf("Error when reading value label - likely the column type is not implemented (yet): %s - %s - %s",
@@ -374,6 +378,11 @@ clnFgn <- function(dtaFrm = NULL) {
     if (is.null(dtaFrm)) return(dtaFrm)
     chkDtF(dtaFrm)
 
+    # value labels (read.spss with use.value.labels = FALSE): conversion to factors (the codes are stored in "values")
+    for (crrNme in names(dtaFrm)) {
+        if (chkAtt(dtaFrm[[crrNme]], "value.labels")) dtaFrm[[crrNme]] <- cnvCol(dtaFrm[[crrNme]], "factor")
+    }
+
     if (chkAtt(dtaFrm, "variable.labels")) {
         varLbl <- attr(dtaFrm, "variable.labels")
         Encoding(varLbl) <- "latin1"
@@ -493,7 +502,8 @@ getSPSS  <- function(fleInp, usePkg, varArg = list()) {
         clnTbb(tmpHvn, c("format.spss", "display_width", "haven_meta"), jmvLbl = TRUE)
     } else if (any(usePkg == "foreign") && hasPkg("foreign")) {
         fgnTmp <- tryCatch(suppressWarnings(do.call(foreign::read.spss,
-                             adjArg("foreign::read.spss", list(file = fleInp, to.data.frame = TRUE, trim_values = TRUE, trim.factor.names = TRUE),
+                             adjArg("foreign::read.spss", list(file = fleInp, to.data.frame = TRUE, use.value.labels = FALSE, trim_values = TRUE,
+                                                     trim.factor.names = TRUE),
                                varArg, c("file", "to.data.frame", "trim_values", "trim.factor.names")))),
                            error   = function(errMsg) tryErr(fleInp, errMsg))
         clnFgn(fgnTmp)

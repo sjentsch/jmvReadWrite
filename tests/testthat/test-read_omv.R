@@ -14,7 +14,7 @@ test_that("read_omv works", {
     expect_named(attributes(df4Chk[[2]]),  c("jmv-id", "missingValues"))
     expect_named(attributes(df4Chk[[4]]),  c("levels", "class", "values", "missingValues"))
     expect_named(attributes(df4Chk[[9]]),  c("levels", "class", "values", "missingValues"))
-    expect_named(attributes(df4Chk[[10]]), c("levels", "class", "jmv-desc", "missingValues"))
+    expect_named(attributes(df4Chk[[10]]), c("levels", "class", "jmv-desc", "jmv-retain-unused", "missingValues"))
     expect_vector(attr(df4Chk[[4]],  "missingValues"), list(), 0)
     expect_vector(attr(df4Chk[[14]], "missingValues"), list(), 2)
     expect_vector(attr(df4Chk[[4]], "levels"), NULL, 2)
@@ -196,16 +196,18 @@ test_that("read_all works", {
         expect_identical(attributes(df4Chk)[c("names", "row.names", "class")],
                      list(names = c("ID", "supp", "supp2", "dose", "dose2", "len", "logLen"), row.names = seq(60), class = "data.frame"))
         expect_identical(lapply(df4Chk, attributes),
-                     list(ID = NULL, supp = list(levels = c("OJ", "VC"), class = "factor"), supp2 = list(levels = c("1", "2"), class = "factor"),
-                          dose = NULL, dose2 = list(levels = c("0.5", "1.0", "2.0"), class = "factor"), len = NULL, logLen = NULL))
+                     list(ID = NULL, supp = list(levels = c("OJ", "VC"), class = "factor", values = 1:2),
+                          supp2 = list(levels = c("1", "2"), class = "factor", values = 1:2), dose = NULL,
+                          dose2 = list(levels = c("0.5", "1.0", "2.0"), class = "factor", values = 1:3), len = NULL, logLen = NULL))
         unlink(paste0(fleInp, ".RData"))
         saveRDS(tmpDta, file = paste0(fleInp, ".rds"))
         df4Chk <- read_all(paste0(fleInp, ".rds"))
         expect_identical(attributes(df4Chk)[c("names", "row.names", "class")],
                      list(names = c("ID", "supp", "supp2", "dose", "dose2", "len", "logLen"), row.names = seq(60), class = "data.frame"))
         expect_identical(lapply(df4Chk, attributes),
-                     list(ID = NULL, supp = list(levels = c("OJ", "VC"), class = "factor"), supp2 = list(levels = c("1", "2"), class = "factor"),
-                          dose = NULL, dose2 = list(levels = c("0.5", "1.0", "2.0"), class = "factor"), len = NULL, logLen = NULL))
+                     list(ID = NULL, supp = list(levels = c("OJ", "VC"), class = "factor", values = 1:2),
+                          supp2 = list(levels = c("1", "2"), class = "factor", values = 1:2), dose = NULL,
+                          dose2 = list(levels = c("0.5", "1.0", "2.0"), class = "factor", values = 1:3), len = NULL, logLen = NULL))
         unlink(paste0(fleInp, ".rds"))
     }
 
@@ -252,8 +254,9 @@ test_that("read_all works", {
         expect_identical(attributes(df4Chk)[c("names", "row.names", "class")],
                      list(names = c("ID", "supp", "supp2", "dose", "dose2", "len", "logLen"), row.names = seq(60), class = "data.frame"))
         expect_identical(lapply(df4Chk, attributes),
-                     list(ID = NULL, supp = list(levels = c("OJ", "VC"), class = "factor"), supp2 = list(levels = c("1", "2"), class = "factor"),
-                          dose = NULL, dose2 = list(levels = c("0.5", "1.0", "2.0"), class = "factor"), len = NULL, logLen = NULL))
+                     list(ID = NULL, supp = list(levels = c("OJ", "VC"), class = "factor", values = 1:2),
+                          supp2 = list(levels = c("1", "2"), class = "factor", values = 1:2), dose = NULL,
+                          dose2 = list(levels = c("0.5", "1.0", "2.0"), class = "factor", values = 1:3), len = NULL, logLen = NULL))
         unlink(fleInp)
     }
 
@@ -270,8 +273,9 @@ test_that("read_all works", {
         expect_identical(attributes(df4Chk)[c("names", "row.names", "class")],
                      list(names = c("ID", "supp", "supp2", "dose", "dose2", "len", "logLen"), row.names = seq(60), class = "data.frame"))
         expect_identical(lapply(df4Chk, attributes),
-                     list(ID = NULL, supp = list(levels = c("OJ", "VC"), class = "factor"), supp2 = list(levels = c("1", "2"), class = "factor"),
-                          dose = NULL, dose2 = list(levels = c("0.5", "1.0", "2.0"), class = "factor"), len = NULL, logLen = NULL))
+                     list(ID = NULL, supp = list(levels = c("OJ", "VC"), class = "factor", values = 1:2),
+                          supp2 = list(levels = c("1", "2"), class = "factor", values = 1:2), dose = NULL,
+                          dose2 = list(levels = c("0.5", "1.0", "2.0"), class = "factor", values = 1:3), len = NULL, logLen = NULL))
         unlink(fleInp)
     }
 
@@ -321,8 +325,10 @@ test_that("read_all works", {
     expect_s3_class(clnTbb(dtaTmp), "data.frame")
     expect_s3_class(clnTbb(dtaTmp)[, "value"], "factor")
     expect_identical(attributes(clnTbb(dtaTmp)), list(names = "value", row.names = seq(200), class = "data.frame"))
-    expect_identical(attributes(clnTbb(dtaTmp)[, "value"]), list(levels = sprintf("Level %d", seq(3)), class = "factor", format.sas = "LEVELS"))
-    expect_identical(attributes(clnTbb(dtaTmp, att2Rm = "format.sas")[, "value"]), list(levels = sprintf("Level %d", seq(3)), class = "factor"))
+    expect_identical(attributes(clnTbb(dtaTmp)[, "value"]),
+                     list(levels = sprintf("Level %d", seq(3)), class = "factor", values = c(1L, 2L, 4L), format.sas = "LEVELS"))
+    expect_identical(attributes(clnTbb(dtaTmp, att2Rm = "format.sas")[, "value"]),
+                     list(levels = sprintf("Level %d", seq(3)), class = "factor", values = c(1L, 2L, 4L)))
     expect_identical(as.integer(table(clnTbb(dtaTmp)[, "value"])), c(71L, 69L, 60L))
     expect_named(table(clnTbb(dtaTmp)[, "value"]), sprintf("Level %d", seq(3)))
 
@@ -358,9 +364,9 @@ test_that("read_all works", {
     expect_s3_class(clnTbb(dtaTmp)[, "value"], "factor")
     expect_identical(attributes(clnTbb(dtaTmp)), list(names = "value", row.names = seq(200), class = "data.frame"))
     expect_identical(attributes(clnTbb(dtaTmp)[, "value"]),
-                     list(levels = c("Smallest", "2", "3", "Largest"), class = "factor", format.sas = "LEVELS"))
+                     list(levels = c("Smallest", "2", "3", "Largest"), class = "factor", values = seq(4), format.sas = "LEVELS"))
     expect_identical(attributes(clnTbb(dtaTmp, att2Rm = "format.sas")[, "value"]),
-                     list(levels = c("Smallest", "2", "3", "Largest"), class = "factor"))
+                     list(levels = c("Smallest", "2", "3", "Largest"), class = "factor", values = seq(4)))
     expect_identical(as.integer(clnTbb(dtaTmp)[, "value"])[1:10], c(4L, 2L, 1L, 3L, 2L, 1L, 3L, 3L, 2L, 2L))
     expect_identical(as.integer(table(clnTbb(dtaTmp)[, "value"])), c(52L, 47L, 46L, 55L))
     expect_named(table(clnTbb(dtaTmp)[, "value"]), c("Smallest", "2", "3", "Largest"))

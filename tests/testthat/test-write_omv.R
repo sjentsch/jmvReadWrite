@@ -300,7 +300,8 @@ test_that("write_omv works", {
     unlink(nmeOut)
     expect_identical(attributes(df4Chk), list(names = "value", row.names = seq(3), class = "data.frame"))
     expect_identical(attributes(df4Chk[, "value"]),
-        list(levels = c("level1", "level2", "level3"), class = "factor", measureType = "Nominal", dataType = "Text"))
+        list(levels = c("level1", "level2", "level3"), class = "factor", values = c(1L, 2L, 4L), measureType = "Nominal",
+             dataType = "Integer"))
 
     tmpCol <- rnorm(100)
     attr(tmpCol, "Trial") <- "Check whether attribute is preserved"

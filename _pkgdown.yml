@@ -18,7 +18,7 @@ reference:
       - write_omv
       - convert_to_omv
 
-  - title: "Functions for creating analyses from syntax and for converting SPSS to "
+  - title: "Functions for creating analyses from syntax and for converting SPSS to jamovi analyses"
     desc: >
       Batch create analyses in jamovi files using jamovi-syntax (jmv::...), and functions to extract syntax from
       SPSS-output files (.spv), converting this syntax (either extracted from .spv or from .sps-files) into

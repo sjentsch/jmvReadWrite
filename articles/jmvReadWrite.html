@@ -58,7 +58,7 @@
                         <h4 data-toc-skip class="author">Sebastian
 Jentschke</h4>
             
-            <h4 data-toc-skip class="date">2026-12-30</h4>
+            <h4 data-toc-skip class="date">2026-12-31</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/sjentsch/jmvReadWrite/blob/main/vignettes/jmvReadWrite.Rmd" class="external-link"><code>vignettes/jmvReadWrite.Rmd</code></a></small>
       <div class="d-none name"><code>jmvReadWrite.Rmd</code></div>
@@ -140,8 +140,9 @@ copied from there.</p>
 <span>                         homo <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>                         norm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span>    <span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">result</span><span class="op">)</span></span>
-<span>    <span class="co"># print is used in this vignette to enforce a text output, in R jmv::...</span></span>
-<span>    <span class="co"># can be run directly and the output is shown in the R console</span></span>
+<span>    <span class="co"># print is used in this vignette to enforce a text output, in R, the</span></span>
+<span>    <span class="co"># jmv::ANOVA command can be run directly, the output is shown in the</span></span>
+<span>    <span class="co"># R console</span></span>
 <span><span class="op">}</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;  ANOVA</span></span>
@@ -291,7 +292,7 @@ missing as well).</p></li>
 <li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/compute_omv.html"><code>compute_omv</code></a>:
 Creates a jamovi “Computed” variable from syntax. The syntax can be
 either jamovi functions (e.g., “[VAR] = MEAN(x, y, z)”) or SPSS syntax
-(which needs to be preceeded by “COMPUTE” and terminated with a “.”).
+(which needs to be preceded by “COMPUTE” and terminated with a “.”).
 SPSS syntax is converted into jamovi functions (as far as possible), if
 a conversion is not possible, a “Data” variable is created instead with
 the values for the SPSS function calculated.</p></li>
@@ -299,6 +300,10 @@ the values for the SPSS function calculated.</p></li>
 Converts data sets from other file formats into jamovi-format. This
 function may be helpful if you have to convert a larger amount of
 files.</p></li>
+<li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/create_analyses_omv.html"><code>create_analyses_omv</code></a>:
+Adds analyses (based upon a character vector with jamovi-functions
+(<code>jmv::...</code>), such as those produced when the Syntax Mode is
+switched on in jamovi) to a data set.</p></li>
 <li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/describe_omv.html"><code>describe_omv</code></a>:
 Adds a title and a description to a data set. This function may be
 helpful for documenting what is contained in a data set, e.g. for
@@ -333,7 +338,8 @@ etc. data set are added as rows to the first data set.</p></li>
 <li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/recode_omv.html"><code>recode_omv</code></a>:
 Creates a jamovi “Transformed” variable from syntax. The syntax (crrSyn)
 is SPSS syntax (“RECODE …”, terminated with a “.”). The SPSS syntax is
-converted into jamovi Tranformation (as far as possible).</p></li>
+converted into a jamovi Transformed variable (as far as
+possible).</p></li>
 <li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/sort_omv.html"><code>sort_omv</code></a>:
 Sort a data set according to one or more variable(s).</p></li>
 <li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/transform_vars_omv.html"><code>transform_vars_omv</code></a>:
@@ -341,6 +347,10 @@ Transform skewed variables (aiming at they better conform to a normal
 distribution).</p></li>
 <li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/transpose_omv.html"><code>transpose_omv</code></a>:
 Transpose a data set: Make rows into columns and vice versa.</p></li>
+<li><p><a href="https://sjentsch.github.io/jmvReadWrite/reference/value_labels_omv.html"><code>value_labels_omv</code></a>:
+Add value labels from syntax. The syntax (crrSyn) is SPSS syntax (“VALUE
+LABELS …” or “ADD VALUE LABELS …”). The labelled variables become
+factors (the codes are stored in the attribute “values”).</p></li>
 </ul>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -41,7 +41,21 @@
 <li>
 <code>recode_omv</code>: recode variables using the syntax of the SPSS-command <code>RECODE</code> (value lists, <code>THRU</code>, <code>LO</code> / <code>HI</code>, <code>ELSE</code>, <code>SYSMIS</code>, <code>MISSING</code>, <code>COPY</code>, <code>INTO</code>, several variables / variable lists); recoding into a new variable (<code>INTO</code>) is stored as jamovi “Transformed variable” (column type “Recoded” and an entry in the transforms of the data set) if possible; long specifications are not stored in this way (jamovi would slow down substantially when these transformation need to be re-calculated with every change of the data; a warning is issued, however with <code>frcXfm = TRUE</code> storing as Transformed variable can be enforced)</li>
 <li>
+<code>value_labels_omv</code>: add value labels using the syntax of the SPSS-commands <code>VALUE LABELS</code> and <code>ADD VALUE LABELS</code>; the labelled variable becomes a factor whose levels are the labels, the codes are stored in the attribute <code>values</code> (labelled values that don’t occur in the data are retained: <code>jmv-retain-unused</code>)</li>
+<li>
 <code>calculate_vars_omv</code>: general function that executes a block of SPSS-syntax (<code>COMPUTE</code>, <code>RECODE</code>, <code>IF</code>, and <code>DO IF</code> … <code>ELSE IF</code> … <code>ELSE</code> … <code>END IF</code> structures, also nested); <code>compute_omv</code> and <code>recode_omv</code> are shortcuts for single commands</li>
+<li>
+<code>spss_to_omv</code>: converts SPSS-syntax (from an SPSS-output file [.spv], a syntax file [.sps], or given as character vector) into jamovi (<code>jmv::</code>) syntax; <code>COMPUTE</code>, <code>RECODE</code>, <code>IF</code>, and <code>DO IF</code> structures are executed on the data using <code>calculate_vars_omv</code>; <code>VALUE LABELS</code> and <code>ADD VALUE LABELS</code> are executed using <code>value_labels_omv</code>; as <code>create_analyses_omv</code> is not yet available, the converted syntax is returned</li>
+</ul></div>
+<div class="section level3">
+<h3 id="bug-fixes-0-5-0">Bug fixes:<a class="anchor" aria-label="anchor" href="#bug-fixes-0-5-0"></a></h3>
+<ul><li>
+<code>read_omv</code> / <code>write_omv</code>: for integer columns, the attribute <code>values</code> (the codes of the levels) is also set / used if the labels differ from the codes (e.g., 1 = “male”, 2 = “female”); this is also respected by <code>cnvCol</code> and <code>compute_omv</code> / <code>recode_omv</code> (calculations use the codes)</li>
+<li>
+<code>read_all</code> (SPSS-files): value labels are converted identically for <code>haven</code> and <code>foreign</code> (previously, <code>haven</code> replaced values without a label by <code>NA</code>): values without a label obtain the value as label, labelled values that don’t occur in the data are retained (attribute <code>jmv-retain-unused</code>), and the codes are stored in the attribute <code>values</code>
+</li>
+<li>
+<code>read_omv</code> / <code>write_omv</code>: the jamovi setting “Retain unused levels in analyses” (the inverse of <code>trimLevels</code>) is available as attribute <code>jmv-retain-unused</code> (as in jamovi / Rj), and it is stored again when writing the file</li>
 </ul><hr></div>
 </div>
     <div class="section level2">

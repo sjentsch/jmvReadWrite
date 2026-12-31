@@ -77,8 +77,9 @@ if (nzchar(system.file(package = "jmv"))) {
                          homo = TRUE,
                          norm = TRUE)
     print(result)
-    # print is used in this vignette to enforce a text output, in R jmv::...
-    # can be run directly and the output is shown in the R console
+    # print is used in this vignette to enforce a text output, in R, the
+    # jmv::ANOVA command can be run directly, the output is shown in the
+    # R console
 }
 #> 
 #>  ANOVA
@@ -251,7 +252,7 @@ with data management tasks that are frequently required:
 - [`compute_omv`](https://sjentsch.github.io/jmvReadWrite/reference/compute_omv.html):
   Creates a jamovi “Computed” variable from syntax. The syntax can be
   either jamovi functions (e.g., “\[VAR\] = MEAN(x, y, z)”) or SPSS
-  syntax (which needs to be preceeded by “COMPUTE” and terminated with a
+  syntax (which needs to be preceded by “COMPUTE” and terminated with a
   “.”). SPSS syntax is converted into jamovi functions (as far as
   possible), if a conversion is not possible, a “Data” variable is
   created instead with the values for the SPSS function calculated.
@@ -260,6 +261,11 @@ with data management tasks that are frequently required:
   Converts data sets from other file formats into jamovi-format. This
   function may be helpful if you have to convert a larger amount of
   files.
+
+- [`create_analyses_omv`](https://sjentsch.github.io/jmvReadWrite/reference/create_analyses_omv.html):
+  Adds analyses (based upon a character vector with jamovi-functions
+  (`jmv::...`), such as those produced when the Syntax Mode is switched
+  on in jamovi) to a data set.
 
 - [`describe_omv`](https://sjentsch.github.io/jmvReadWrite/reference/describe_omv.html):
   Adds a title and a description to a data set. This function may be
@@ -302,7 +308,8 @@ with data management tasks that are frequently required:
 - [`recode_omv`](https://sjentsch.github.io/jmvReadWrite/reference/recode_omv.html):
   Creates a jamovi “Transformed” variable from syntax. The syntax
   (crrSyn) is SPSS syntax (“RECODE …”, terminated with a “.”). The SPSS
-  syntax is converted into jamovi Tranformation (as far as possible).
+  syntax is converted into a jamovi Transformed variable (as far as
+  possible).
 
 - [`sort_omv`](https://sjentsch.github.io/jmvReadWrite/reference/sort_omv.html):
   Sort a data set according to one or more variable(s).
@@ -313,3 +320,8 @@ with data management tasks that are frequently required:
 
 - [`transpose_omv`](https://sjentsch.github.io/jmvReadWrite/reference/transpose_omv.html):
   Transpose a data set: Make rows into columns and vice versa.
+
+- [`value_labels_omv`](https://sjentsch.github.io/jmvReadWrite/reference/value_labels_omv.html):
+  Add value labels from syntax. The syntax (crrSyn) is SPSS syntax
+  (“VALUE LABELS …” or “ADD VALUE LABELS …”). The labelled variables
+  become factors (the codes are stored in the attribute “values”).

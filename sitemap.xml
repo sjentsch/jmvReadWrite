@@ -18,6 +18,7 @@
 <url><loc>https://sjentsch.github.io/jmvReadWrite/reference/combine_cols_omv.html</loc></url>
 <url><loc>https://sjentsch.github.io/jmvReadWrite/reference/compute_omv.html</loc></url>
 <url><loc>https://sjentsch.github.io/jmvReadWrite/reference/convert_to_omv.html</loc></url>
+<url><loc>https://sjentsch.github.io/jmvReadWrite/reference/create_analyses_omv.html</loc></url>
 <url><loc>https://sjentsch.github.io/jmvReadWrite/reference/describe_omv.html</loc></url>
 <url><loc>https://sjentsch.github.io/jmvReadWrite/reference/distances_omv.html</loc></url>
 <url><loc>https://sjentsch.github.io/jmvReadWrite/reference/index.html</loc></url>
@@ -30,8 +31,10 @@
 <url><loc>https://sjentsch.github.io/jmvReadWrite/reference/replace_omv.html</loc></url>
 <url><loc>https://sjentsch.github.io/jmvReadWrite/reference/search_omv.html</loc></url>
 <url><loc>https://sjentsch.github.io/jmvReadWrite/reference/sort_omv.html</loc></url>
+<url><loc>https://sjentsch.github.io/jmvReadWrite/reference/spss_to_omv.html</loc></url>
 <url><loc>https://sjentsch.github.io/jmvReadWrite/reference/transform_vars_omv.html</loc></url>
 <url><loc>https://sjentsch.github.io/jmvReadWrite/reference/transpose_omv.html</loc></url>
+<url><loc>https://sjentsch.github.io/jmvReadWrite/reference/value_labels_omv.html</loc></url>
 <url><loc>https://sjentsch.github.io/jmvReadWrite/reference/wide2long_omv.html</loc></url>
 <url><loc>https://sjentsch.github.io/jmvReadWrite/reference/write_omv.html</loc></url>
 </urlset>

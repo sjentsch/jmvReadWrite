@@ -19,10 +19,39 @@
   to be re-calculated with every change of the data; a warning is
   issued, however with `frcXfm = TRUE` storing as Transformed variable
   can be enforced)
+- `value_labels_omv`: add value labels using the syntax of the
+  SPSS-commands `VALUE LABELS` and `ADD VALUE LABELS`; the labelled
+  variable becomes a factor whose levels are the labels, the codes are
+  stored in the attribute `values` (labelled values that don’t occur in
+  the data are retained: `jmv-retain-unused`)
 - `calculate_vars_omv`: general function that executes a block of
   SPSS-syntax (`COMPUTE`, `RECODE`, `IF`, and `DO IF` … `ELSE IF` …
   `ELSE` … `END IF` structures, also nested); `compute_omv` and
   `recode_omv` are shortcuts for single commands
+- `spss_to_omv`: converts SPSS-syntax (from an SPSS-output file
+  \[.spv\], a syntax file \[.sps\], or given as character vector) into
+  jamovi (`jmv::`) syntax; `COMPUTE`, `RECODE`, `IF`, and `DO IF`
+  structures are executed on the data using `calculate_vars_omv`;
+  `VALUE LABELS` and `ADD VALUE LABELS` are executed using
+  `value_labels_omv`; as `create_analyses_omv` is not yet available, the
+  converted syntax is returned
+
+### Bug fixes:
+
+- `read_omv` / `write_omv`: for integer columns, the attribute `values`
+  (the codes of the levels) is also set / used if the labels differ from
+  the codes (e.g., 1 = “male”, 2 = “female”); this is also respected by
+  `cnvCol` and `compute_omv` / `recode_omv` (calculations use the codes)
+- `read_all` (SPSS-files): value labels are converted identically for
+  `haven` and `foreign` (previously, `haven` replaced values without a
+  label by `NA`): values without a label obtain the value as label,
+  labelled values that don’t occur in the data are retained (attribute
+  `jmv-retain-unused`), and the codes are stored in the attribute
+  `values`
+- `read_omv` / `write_omv`: the jamovi setting “Retain unused levels in
+  analyses” (the inverse of `trimLevels`) is available as attribute
+  `jmv-retain-unused` (as in jamovi / Rj), and it is stored again when
+  writing the file
 
 ------------------------------------------------------------------------
 

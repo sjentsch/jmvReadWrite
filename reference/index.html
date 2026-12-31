@@ -62,6 +62,66 @@
         </dt>
         <dd>Convert data files (CSV, R, other statistics packages) into .omv-files for the statistical spreadsheet 'jamovi' (<a href="https://www.jamovi.org" class="external-link">https://www.jamovi.org</a>)</dd>
       </dl></div><div class="section level2">
+      <h2 id="functions-for-creating-analyses-from-syntax-and-for-converting-spss-to-jamovi-analyses">Functions for creating analyses from syntax and for converting SPSS to jamovi analyses<a class="anchor" aria-label="anchor" href="#functions-for-creating-analyses-from-syntax-and-for-converting-spss-to-jamovi-analyses"></a></h2>
+
+      <div class="section-desc"><p>Batch create analyses in jamovi files using jamovi-syntax (jmv::…), and functions to extract syntax from SPSS-output files (.spv), converting this syntax (either extracted from .spv or from .sps-files) into jamovi-syntax, and creating analyses from it.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="create_analyses_omv.html">create_analyses_omv()</a></code>
+
+        </dt>
+        <dd>Creates analyses from jamovi-syntax (jmv::...) within a data set (*.omv) for the statistical spreadsheet 'jamovi' (<a href="https://www.jamovi.org" class="external-link">https://www.jamovi.org</a>)</dd>
+
+        <dt>
+
+          <code><a href="spss_to_omv.html">spss_to_omv()</a></code>
+
+        </dt>
+        <dd>Convert SPSS with existing analyses into .omv-files for the statistical spreadsheet 'jamovi' (<a href="https://www.jamovi.org" class="external-link">https://www.jamovi.org</a>), containing the same analyses (the conversion happens via jamovi's jmv:: syntax)</dd>
+      </dl></div><div class="section level2">
+      <h2 id="manipulate-variables">Manipulate variables<a class="anchor" aria-label="anchor" href="#manipulate-variables"></a></h2>
+
+      <div class="section-desc"><p>Calculate, recode, or assign value labels to variables mimicking the syntax of the SPSS-commands COMPUTE, RECODE, VALUE LABELS / ADD VALUE LABELS, and DO IF … ELSE IF … ELSE … END IF; calculate_vars_omv permits larger blocks of syntax; compute_omv also accepts jamovi syntax</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="calculate_vars_omv.html">calculate_vars_omv()</a></code>
+
+        </dt>
+        <dd>Calculate and recode variables using SPSS-syntax (COMPUTE, RECODE, IF, DO IF ... END IF) in .omv-files for the statistical spreadsheet 'jamovi' (<a href="https://www.jamovi.org" class="external-link">https://www.jamovi.org</a>)</dd>
+
+        <dt>
+
+          <code><a href="compute_omv.html">compute_omv()</a></code>
+
+        </dt>
+        <dd>Compute a variable (using jamovi- or SPSS-syntax) in .omv-files for the statistical spreadsheet 'jamovi' (<a href="https://www.jamovi.org" class="external-link">https://www.jamovi.org</a>)</dd>
+
+        <dt>
+
+          <code><a href="recode_omv.html">recode_omv()</a></code>
+
+        </dt>
+        <dd>Recode variables (using SPSS-syntax) in .omv-files for the statistical spreadsheet 'jamovi' (<a href="https://www.jamovi.org" class="external-link">https://www.jamovi.org</a>)</dd>
+
+        <dt>
+
+          <code><a href="value_labels_omv.html">value_labels_omv()</a></code>
+
+        </dt>
+        <dd>Add value labels (using SPSS-syntax) in .omv-files for the statistical spreadsheet 'jamovi' (<a href="https://www.jamovi.org" class="external-link">https://www.jamovi.org</a>)</dd>
+      </dl></div><div class="section level2">
       <h2 id="search-and-replace">Search and Replace<a class="anchor" aria-label="anchor" href="#search-and-replace"></a></h2>
 
       <div class="section-desc"><p>Search for or replace values in jamovi datasets</p></div>
@@ -181,36 +241,6 @@
 
         </dt>
         <dd>Label columns / variables in .omv-files for the statistical spreadsheet 'jamovi' (<a href="https://www.jamovi.org" class="external-link">https://www.jamovi.org</a>)</dd>
-      </dl></div><div class="section level2">
-      <h2 id="compute-and-recode-variables">Compute and recode variables<a class="anchor" aria-label="anchor" href="#compute-and-recode-variables"></a></h2>
-
-      <div class="section-desc"><p>Calculate or recode variables mimicking the syntax of the SPSS-commands COMPUTE, RECODE, and DO IF, compute_omv also accepts jamovi syntax</p></div>
-
-      <dl></dl></div><div class="section level2">
-
-
-
-
-      <dl><dt>
-
-          <code><a href="compute_omv.html">compute_omv()</a></code>
-
-        </dt>
-        <dd>Compute a variable (using jamovi- or SPSS-syntax) in .omv-files for the statistical spreadsheet 'jamovi' (<a href="https://www.jamovi.org" class="external-link">https://www.jamovi.org</a>)</dd>
-
-        <dt>
-
-          <code><a href="recode_omv.html">recode_omv()</a></code>
-
-        </dt>
-        <dd>Recode variables (using SPSS-syntax) in .omv-files for the statistical spreadsheet 'jamovi' (<a href="https://www.jamovi.org" class="external-link">https://www.jamovi.org</a>)</dd>
-
-        <dt>
-
-          <code><a href="calculate_vars_omv.html">calculate_vars_omv()</a></code>
-
-        </dt>
-        <dd>Calculate and recode variables using SPSS-syntax (COMPUTE, RECODE, IF, DO IF ... END IF) in .omv-files for the statistical spreadsheet 'jamovi' (<a href="https://www.jamovi.org" class="external-link">https://www.jamovi.org</a>)</dd>
       </dl></div><div class="section level2">
       <h2 id="transform-or-aggregate-variables">Transform or aggregate variables<a class="anchor" aria-label="anchor" href="#transform-or-aggregate-variables"></a></h2>
 

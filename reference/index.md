@@ -22,6 +22,60 @@ Functions to read, write, and batch-convert jamovi (.omv) data files
   Convert data files (CSV, R, other statistics packages) into .omv-files
   for the statistical spreadsheet 'jamovi' (<https://www.jamovi.org>)
 
+## Functions for creating analyses from syntax and for converting SPSS to jamovi analyses
+
+Batch create analyses in jamovi files using jamovi-syntax (jmv::…), and
+functions to extract syntax from SPSS-output files (.spv), converting
+this syntax (either extracted from .spv or from .sps-files) into
+jamovi-syntax, and creating analyses from it.
+
+- [`create_analyses_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/create_analyses_omv.md)
+  :
+
+  Creates analyses from jamovi-syntax (jmv::...) within a data set
+  (\*.omv) for the statistical spreadsheet 'jamovi'
+  (<https://www.jamovi.org>)
+
+- [`spss_to_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/spss_to_omv.md)
+  :
+
+  Convert SPSS with existing analyses into .omv-files for the
+  statistical spreadsheet 'jamovi' (<https://www.jamovi.org>),
+  containing the same analyses (the conversion happens via jamovi's
+  jmv:: syntax)
+
+## Manipulate variables
+
+Calculate, recode, or assign value labels to variables mimicking the
+syntax of the SPSS-commands COMPUTE, RECODE, VALUE LABELS / ADD VALUE
+LABELS, and DO IF … ELSE IF … ELSE … END IF; calculate_vars_omv permits
+larger blocks of syntax; compute_omv also accepts jamovi syntax
+
+- [`calculate_vars_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/calculate_vars_omv.md)
+  :
+
+  Calculate and recode variables using SPSS-syntax (COMPUTE, RECODE, IF,
+  DO IF ... END IF) in .omv-files for the statistical spreadsheet
+  'jamovi' (<https://www.jamovi.org>)
+
+- [`compute_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/compute_omv.md)
+  :
+
+  Compute a variable (using jamovi- or SPSS-syntax) in .omv-files for
+  the statistical spreadsheet 'jamovi' (<https://www.jamovi.org>)
+
+- [`recode_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/recode_omv.md)
+  :
+
+  Recode variables (using SPSS-syntax) in .omv-files for the statistical
+  spreadsheet 'jamovi' (<https://www.jamovi.org>)
+
+- [`value_labels_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/value_labels_omv.md)
+  :
+
+  Add value labels (using SPSS-syntax) in .omv-files for the statistical
+  spreadsheet 'jamovi' (<https://www.jamovi.org>)
+
 ## Search and Replace
 
 Search for or replace values in jamovi datasets
@@ -113,30 +167,6 @@ the variables
 
   Label columns / variables in .omv-files for the statistical
   spreadsheet 'jamovi' (<https://www.jamovi.org>)
-
-## Compute and recode variables
-
-Calculate or recode variables mimicking the syntax of the SPSS-commands
-COMPUTE, RECODE, and DO IF, compute_omv also accepts jamovi syntax
-
-- [`compute_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/compute_omv.md)
-  :
-
-  Compute a variable (using jamovi- or SPSS-syntax) in .omv-files for
-  the statistical spreadsheet 'jamovi' (<https://www.jamovi.org>)
-
-- [`recode_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/recode_omv.md)
-  :
-
-  Recode variables (using SPSS-syntax) in .omv-files for the statistical
-  spreadsheet 'jamovi' (<https://www.jamovi.org>)
-
-- [`calculate_vars_omv()`](https://sjentsch.github.io/jmvReadWrite/reference/calculate_vars_omv.md)
-  :
-
-  Calculate and recode variables using SPSS-syntax (COMPUTE, RECODE, IF,
-  DO IF ... END IF) in .omv-files for the statistical spreadsheet
-  'jamovi' (<https://www.jamovi.org>)
 
 ## Transform or aggregate variables
 

@@ -216,6 +216,7 @@ str(data)
 #>   ..- attr(*, "trimLevels")= logi TRUE
 #>  $ Trial             : Factor w/ 17 levels "A","B","C","D",..: 1 2 2 3 3 3 4 4 4 4 ...
 #>   ..- attr(*, "jmv-desc")= chr "Trial"
+#>   ..- attr(*, "jmv-retain-unused")= logi TRUE
 #>   ..- attr(*, "name")= chr "Trial"
 #>   ..- attr(*, "id")= int 5
 #>   ..- attr(*, "columnType")= chr "Data"

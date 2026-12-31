@@ -27,12 +27,13 @@ reference:
       - create_analyses_omv
       - spss_to_omv
 
-  - title: "Compute and recode variables"
-    desc: "Calculate or recode variables mimicking the syntax of the SPSS-commands COMPUTE, RECODE, and DO IF, compute_omv also accepts jamovi syntax"
+  - title: "Manipulate variables"
+    desc: "Calculate, recode, or assign value labels to variables mimicking the syntax of the SPSS-commands COMPUTE, RECODE, VALUE LABELS / ADD VALUE LABELS, and DO IF ... ELSE IF ... ELSE ... END IF; calculate_vars_omv permits larger blocks of syntax; compute_omv also accepts jamovi syntax"
     contents:
+      - calculate_vars_omv
       - compute_omv
       - recode_omv
-      - calculate_vars_omv
+      - value_labels_omv
 
   - title: "Search and Replace"
     desc: "Search for or replace values in jamovi datasets"

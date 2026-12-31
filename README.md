@@ -113,8 +113,9 @@ if (nzchar(system.file(package = "jmv"))) {
                          homo = TRUE,
                          norm = TRUE)
     print(result)
-    # print is used in this vignette to enforce a text output, in R jmv::...
-    # can be run directly and the output is shown in the R console
+    # print is used in this vignette to enforce a text output, in R, the
+    # jmv::ANOVA command can be run directly, the output is shown in the
+    # R console
 }
 #> 
 #>  ANOVA
@@ -295,8 +296,8 @@ with data management tasks that are frequently required:
 
 - [`create_analyses_omv`](https://sjentsch.github.io/jmvReadWrite/reference/create_analyses_omv.html):
   Adds analyses (based upon a character vector with jamovi-functions
-  (jmv::…), such as those produced when the Syntax Mode is switched on
-  in jamovi) to a data set.
+  (`jmv::...`), such as those produced when the Syntax Mode is switched
+  on in jamovi) to a data set.
 
 - [`describe_omv`](https://sjentsch.github.io/jmvReadWrite/reference/describe_omv.html):
   Adds a title and a description to a data set. This function may be

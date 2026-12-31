@@ -62,33 +62,35 @@ create_analyses_omv <- function(dtaInp = NULL, fleOut = "", crrSyn = c(), usePkg
 
     attr(dtaFrm, "protobuf")[["01 empty/analysis"]] <-
       RProtoBuf::new(jamovi.coms.AnalysisResponse, analysisId = 1, name = "empty", ns = "jmv", options = optPtB,
-        results = RProtoBuf::new(jamovi.coms.ResultsElement, title = "Results", status = 3, group = RProtoBuf::new(jamovi.coms.ResultsGroup)),
-        status = 3, index = 1, title = "Results", hasTitle = TRUE)
+        results = RProtoBuf::new(jamovi.coms.ResultsElement, title = "Results", status = 3,
+        group = RProtoBuf::new(jamovi.coms.ResultsGroup)), status = 3, index = 1, title = "Results", hasTitle = TRUE)
 
     # rtnDta in globals.R (unified function to either write the data frame, open it in a new jamovi session or return it)
-    rtnDta(dtaFrm = dtaFrm, fleOut = fleOut, dtaTtl = jmvTtl("_anl"), wrtPtB = TRUE, ...)
+    rtnDta(dtaFrm = dtaFrm, fleOut = fleOut, wrtPtB = TRUE, ...)
 }
 
-options <- jmv:::anovaOptions$new()
-options <- eval(parse(text = "jmv:::anovaOptions$new()"))
+crtAnl <- function() {
+    options <- jmv:::anovaOptions$new()
+    options <- eval(parse(text = "jmv:::anovaOptions$new()"))
 
-o <- options$option('dep')
-o$value <- 'len'
-options$.__enclos_env__$private$.env$dep <- 'len'
+    o <- options$option('dep')
+    o$value <- 'len'
+    options$.__enclos_env__$private$.env$dep <- 'len'
 
-o <- options$option('factors')
-o$value <- list('supp', 'dose')
-options$.addOption(o)
+    o <- options$option('factors')
+    o$value <- list('supp', 'dose')
+    options$.addOption(o)
 
-analysis <- jmv:::anovaClass$new(
-    options = options,
-    data = ToothGrowth)
+    analysis <- jmv:::anovaClass$new(
+        options = options,
+        data = ToothGrowth)
 
-analysis$.__enclos_env__$private$.analysisId <- 0
+    analysis$.__enclos_env__$private$.analysisId <- 0
 
-analysis$init()
-analysis$run()
-analysis$results
+    analysis$init()
+    analysis$run()
+    analysis$results
 
-anaPB <- analysis$asProtoBuf(final=TRUE)
-serialize(connection=NULL, anaPB)
+    anaPB <- analysis$asProtoBuf(final=TRUE)
+    serialize(connection=NULL, anaPB)
+}

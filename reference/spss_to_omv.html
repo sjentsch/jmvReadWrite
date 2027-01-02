@@ -121,10 +121,42 @@ fleSPS or as code via crrSPS). The SPSS-syntax is then converted into jamovi-syn
 analyses (using <code><a href="create_analyses_omv.html">create_analyses_omv()</a></code>; since this function is not yet available, the converted
 syntax is currently returned and <code>fleOut</code> is not yet used).</p></li>
 <li><p>Exactly one of fleSPV, fleSPS, and crrSPS has to be given.</p></li>
-<li><p>The commands <code>COMPUTE</code>, <code>RECODE</code>, <code>IF</code>, and <code>DO IF</code> ... <code>END IF</code> are executed on the data set using
-<code><a href="calculate_vars_omv.html">calculate_vars_omv()</a></code>; if that fails, an error is thrown (the following analyses would be based on
-a wrong data set). <code>FILTER</code>, <code>USE ALL</code>, <code>DELETE VARIABLES</code>, and <code>SORT CASES</code> are applied as well. SPSS-commands
-that are not (yet) converted lead to a warning and are included as comment in the converted syntax.</p></li>
+<li><p>All modifications of the data set are carried out first: the commands <code>COMPUTE</code>, <code>RECODE</code>, <code>IF</code>, and <code>DO IF</code> ...
+<code>END IF</code> are executed on the data set using <code><a href="calculate_vars_omv.html">calculate_vars_omv()</a></code>; if that fails, an error is
+thrown (the following analyses would be based on a wrong data set). Value labels (<code>VALUE LABELS</code>, <code>ADD VALUE LABELS</code>) are assigned using <code><a href="value_labels_omv.html">value_labels_omv()</a></code>. <code>SORT CASES</code> is only executed for the last
+command (earlier ones are commented, unless commands that depend on the order of the cases follow: <code>N OF CASES</code>,
+<code>SAMPLE</code>, <code>$CASENUM</code>, <code>LAG</code>, <code>OFFSET</code>, and <code>ROW</code>). <code>DELETE VARIABLES</code> is executed after the analyses were
+converted (variables that are used in analyses are retained). Since all analyses use the final data set,
+variables that are modified (e.g., recoded) after an analysis was run differ from SPSS.</p></li>
+<li><p>jamovi has no equivalent of <code>FILTER</code>, <code>USE ALL</code>, <code>N OF CASES</code>, <code>SAMPLE</code>, and <code>SPLIT FILE</code> that applies to all
+analyses (a filter in jamovi can't be used inside of the syntax of jmv-analyses). The analyses that follow these
+commands therefore use variables that are filtered using Computed variables (<code>&lt;variable&gt;_&lt;suffix&gt; = FILTER(&lt;variable&gt;, &lt;condition&gt;)</code>; they are added to the data set). For <code>FILTER BY</code>, the suffixes are F01, F02, ...
+(one for each different filter; if the filter variable was calculated using <code>COMPUTE</code>, its formula is used as
+condition), for <code>N OF CASES</code> and <code>SAMPLE</code> S1, S2, ... (the cases are selected via <code>ROW()</code>; the sample is drawn
+when converting and differs from the one drawn by SPSS), and for the groups of <code>T-TEST GROUPS=</code> and <code>NPAR TESTS</code>
+with <code>M-W</code> G. For <code>SPLIT FILE</code>, the suffix is the level (or the combination of levels) of the variable(s), and the
+analyses are repeated for each of them. <code>FILTER OFF</code> and <code>SPLIT FILE OFF</code> (and <code>USE ALL</code> for <code>FILTER</code> and
+<code>SAMPLE</code> / <code>N OF CASES</code>) cause that the original variables are used again. SPSS-commands that are not (yet)
+converted lead to a warning and are included as comment in the converted syntax.</p></li>
+<li><p><code>INCLUDE</code> and <code>INSERT</code> are expanded (for <code>fleSPS</code> and <code>crrSPS</code>; the syntax files are looked for at the given
+position, in the directory of <code>fleSPS</code>, and in the current working directory; <code>.spv</code>-files already contain the
+executed commands). Commands that could not be expanded (file not found, circular references) lead to a warning.</p></li>
+<li><p><code>AGGREGATE</code> is converted using <code>aggregate_omv</code> (the functions required, e.g., mean or median, are determined
+first, and calculated for the variables that are aggregated) and <code>arrange_cols_omv</code> (which removes the columns
+that are not required). <code>MODE=ADDVARIABLES</code> adds the new variables to the data set. If the data set is replaced
+(<code>MODE=REPLACE</code>, the default), the commands that follow use the aggregated data, which are returned as an
+additional entry (named "<data file>_aggregated"). Supported functions: <code>N</code>, <code>NU</code>, <code>NMISS</code>, <code>NUMISS</code>, <code>MEAN</code>,
+<code>MEDIAN</code>, <code>SUM</code>, <code>SD</code>, <code>MIN</code>, and <code>MAX</code> (others lead to a warning); cases with missing values in the break
+variables are excluded. Writing to other files (<code>OUTFILE='&lt;file&gt;'</code>) is not converted.</data></p></li>
+<li><p>Variables are modified using the jmvReadWrite-functions: <code>VARIABLE LABELS</code> (<code>label_vars_omv</code>), <code>VARIABLE LEVEL</code>
+(the type of the column determines the measure type in jamovi: <code>SCALE</code> - numeric, <code>NOMINAL</code> - factor, <code>ORDINAL</code> -
+ordered factor), <code>RENAME VARIABLES</code> (analyses before the command use the new names; <code>rename_vars_omv</code> is planned),
+<code>SORT VARIABLES</code> (<code>NAME</code>, <code>LABEL</code>, <code>MEASURE</code>), <code>DELETE VARIABLES</code>, <code>KEEP</code> / <code>DROP</code> / <code>RENAME</code> in <code>GET FILE</code>
+(<code>arrange_cols_omv</code>, which keeps the attributes of the data set and the columns), and <code>SORT CASES</code> (<code>sort_omv</code>).</p></li>
+<li><p><code>MATCH FILES</code> (<code>merge_cols_omv</code>), <code>ADD FILES</code> (<code>merge_rows_omv</code>), <code>CASESTOVARS</code> (<code>long2wide_omv</code>), and
+<code>VARSTOCASES</code> (<code>wide2long_omv</code>) replace the data set like <code>AGGREGATE</code> (see above): the commands that follow use
+the new data, which are returned as an additional entry ("<data file>_merged", "_added", "_wide", "_long"). <code>USE n THRU m</code> (also with <code>FIRST</code> and <code>LAST</code>) is converted like <code>N OF CASES</code> (it replaces a <code>FILTER BY</code>, <code>USE ALL</code> makes
+all cases available again).</data></p></li>
 <li><p>SPSS-files and the syntax contained in them can involve several data files. In such case, the extracted analyses
 are distributed between the same data files, and a warning is issued.</p></li>
 <li><p>The SPSS data files need to be either in the place referred to in the SPSS files (full path), the directory

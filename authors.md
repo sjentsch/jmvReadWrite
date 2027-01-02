@@ -10,14 +10,14 @@
 Source:
 [`inst/CITATION`](https://github.com/sjentsch/jmvReadWrite/blob/main/inst/CITATION)
 
-Jentschke S (2026). *jmvReadWrite: Read and Write jamovi Files*. R
+Jentschke S (2027). *jmvReadWrite: Read and Write jamovi Files*. R
 package version 0.5.0,
 <https://CRAN.R-project.org/package=jmvReadWrite>.
 
     @Manual{jmvReadWrite,
       title = {{jmvReadWrite}: Read and Write jamovi Files},
       author = {Sebastian Jentschke},
-      year = {2026},
+      year = {2027},
       note = {R package version 0.5.0},
       url = {https://CRAN.R-project.org/package=jmvReadWrite},
     }

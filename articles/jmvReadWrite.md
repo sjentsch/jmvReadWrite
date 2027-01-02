@@ -13,7 +13,7 @@ provides a graphical user interface for most helper functions.
 
 If you find the package useful, please cite it as:
 
-Jentschke S (2026). *jmvReadWrite: Read and Write jamovi Files*. R
+Jentschke S (2027). *jmvReadWrite: Read and Write jamovi Files*. R
 package version 0.5.0,
 <https://CRAN.R-project.org/package=jmvReadWrite>.
 

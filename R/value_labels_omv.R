@@ -165,15 +165,6 @@ vlsApl <- function(dtaFrm = NULL, vlsStm = NULL) {
     dtaFrm
 }
 
-# the text of quoted strings (SPSS: a quotation mark within a string is doubled); other strings are not changed
-unqStr <- function(inpStr = character(0)) {
-    vapply(inpStr, function(x) {
-        qtdChr <- substr(x, 1, 1)
-        if (qtdChr %in% c("'", "\"")) x <- gsub(strrep(qtdChr, 2), qtdChr, substr(x, 2, nchar(x) - 1), fixed = TRUE)
-        x
-    }, character(1), USE.NAMES = FALSE)
-}
-
 # the number as it is written in the data (without scientific notation)
 fmtNmb <- function(inpNmb = numeric(0)) {
     vapply(inpNmb, function(x) format(x, scientific = FALSE, trim = TRUE), character(1), USE.NAMES = FALSE)

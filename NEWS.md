@@ -18,8 +18,15 @@
   for single commands
 * `spss_to_omv`: converts SPSS-syntax (from an SPSS-output file [.spv], a syntax file [.sps], or given as character
   vector) into jamovi (`jmv::`) syntax; `COMPUTE`, `RECODE`, `IF`, and `DO IF` structures are executed on the data using
-    `calculate_vars_omv`; `VALUE LABELS` and `ADD VALUE LABELS` are executed using `value_labels_omv`; as
-  `create_analyses_omv` is not yet available, the converted syntax is returned
+    `calculate_vars_omv`; `VALUE LABELS` and `ADD VALUE LABELS` are executed using `value_labels_omv`; all
+  modifications of the data are carried out first (only the last `SORT CASES` is executed, unless commands depending on
+  the order of the cases follow); `FILTER BY`, `N OF CASES`, `SAMPLE`, and `SPLIT FILE` (which have no equivalent in
+  jmv-syntax, `subset` doesn't work in jamovi) are converted into Computed variables (`FILTER(<variable>,
+  <condition>)`, suffixes F01, ..., S1, ..., and the levels) that are used in the analyses that follow; `INCLUDE` / `INSERT` (syntax files) are
+  expanded; `AGGREGATE` is converted via `aggregate_omv` and `arrange_cols_omv` (a further entry with the aggregated data
+  if the data set is replaced); `MATCH FILES`, `ADD FILES`, `CASESTOVARS`, and `VARSTOCASES` (via `merge_cols_omv`, `merge_rows_omv`,
+  `long2wide_omv`, and `wide2long_omv`; further entries); `VARIABLE LABELS`, `VARIABLE LEVEL`, `RENAME VARIABLES`, `SORT VARIABLES`, `SORT CASES`,
+  and `DELETE VARIABLES` (via `label_vars_omv`, `arrange_cols_omv`, and `sort_omv`, which keep the attributes); `USE n THRU m`; as `create_analyses_omv` is not yet available, the converted syntax is returned
 
 ## Bug fixes:
 * `read_omv` / `write_omv`: for integer columns, the attribute `values` (the codes of the levels) is also set / used if

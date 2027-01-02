@@ -30,10 +30,45 @@
 #'   analyses (using [jmvReadWrite::create_analyses_omv()]; since this function is not yet available, the converted
 #'   syntax is currently returned and `fleOut` is not yet used).
 #' * Exactly one of fleSPV, fleSPS, and crrSPS has to be given.
-#' * The commands `COMPUTE`, `RECODE`, `IF`, and `DO IF` ... `END IF` are executed on the data set using
-#'   [jmvReadWrite::calculate_vars_omv()]; if that fails, an error is thrown (the following analyses would be based on
-#'   a wrong data set). `FILTER`, `USE ALL`, `DELETE VARIABLES`, and `SORT CASES` are applied as well. SPSS-commands
-#'   that are not (yet) converted lead to a warning and are included as comment in the converted syntax.
+#' * All modifications of the data set are carried out first: the commands `COMPUTE`, `RECODE`, `IF`, and `DO IF` ...
+#'   `END IF` are executed on the data set using [jmvReadWrite::calculate_vars_omv()]; if that fails, an error is
+#'   thrown (the following analyses would be based on a wrong data set). Value labels (`VALUE LABELS`, `ADD VALUE
+#'   LABELS`) are assigned using [jmvReadWrite::value_labels_omv()]. `SORT CASES` is only executed for the last
+#'   command (earlier ones are commented, unless commands that depend on the order of the cases follow: `N OF CASES`,
+#'   `SAMPLE`, `$CASENUM`, `LAG`, `OFFSET`, and `ROW`). `DELETE VARIABLES` is executed after the analyses were
+#'   converted (variables that are used in analyses are retained). Since all analyses use the final data set,
+#'   variables that are modified (e.g., recoded) after an analysis was run differ from SPSS.
+#' * jamovi has no equivalent of `FILTER`, `USE ALL`, `N OF CASES`, `SAMPLE`, and `SPLIT FILE` that applies to all
+#'   analyses (a filter in jamovi can't be used inside of the syntax of jmv-analyses). The analyses that follow these
+#'   commands therefore use variables that are filtered using Computed variables (`<variable>_<suffix> =
+#'   FILTER(<variable>, <condition>)`; they are added to the data set). For `FILTER BY`, the suffixes are F01, F02, ...
+#'   (one for each different filter; if the filter variable was calculated using `COMPUTE`, its formula is used as
+#'   condition), for `N OF CASES` and `SAMPLE` S1, S2, ... (the cases are selected via `ROW()`; the sample is drawn
+#'   when converting and differs from the one drawn by SPSS), and for the groups of `T-TEST GROUPS=` and `NPAR TESTS`
+#'   with `M-W` G. For `SPLIT FILE`, the suffix is the level (or the combination of levels) of the variable(s), and the
+#'   analyses are repeated for each of them. `FILTER OFF` and `SPLIT FILE OFF` (and `USE ALL` for `FILTER` and
+#'   `SAMPLE` / `N OF CASES`) cause that the original variables are used again. SPSS-commands that are not (yet)
+#'   converted lead to a warning and are included as comment in the converted syntax.
+#' * `INCLUDE` and `INSERT` are expanded (for `fleSPS` and `crrSPS`; the syntax files are looked for at the given
+#'   position, in the directory of `fleSPS`, and in the current working directory; `.spv`-files already contain the
+#'   executed commands). Commands that could not be expanded (file not found, circular references) lead to a warning.
+#' * `AGGREGATE` is converted using `aggregate_omv` (the functions required, e.g., mean or median, are determined
+#'   first, and calculated for the variables that are aggregated) and `arrange_cols_omv` (which removes the columns
+#'   that are not required). `MODE=ADDVARIABLES` adds the new variables to the data set. If the data set is replaced
+#'   (`MODE=REPLACE`, the default), the commands that follow use the aggregated data, which are returned as an
+#'   additional entry (named "<data file>_aggregated"). Supported functions: `N`, `NU`, `NMISS`, `NUMISS`, `MEAN`,
+#'   `MEDIAN`, `SUM`, `SD`, `MIN`, and `MAX` (others lead to a warning); cases with missing values in the break
+#'   variables are excluded. Writing to other files (`OUTFILE='<file>'`) is not converted.
+#' * Variables are modified using the jmvReadWrite-functions: `VARIABLE LABELS` (`label_vars_omv`), `VARIABLE LEVEL`
+#'   (the type of the column determines the measure type in jamovi: `SCALE` - numeric, `NOMINAL` - factor, `ORDINAL` -
+#'   ordered factor), `RENAME VARIABLES` (analyses before the command use the new names; `rename_vars_omv` is planned),
+#'   `SORT VARIABLES` (`NAME`, `LABEL`, `MEASURE`), `DELETE VARIABLES`, `KEEP` / `DROP` / `RENAME` in `GET FILE`
+#'   (`arrange_cols_omv`, which keeps the attributes of the data set and the columns), and `SORT CASES` (`sort_omv`).
+#' * `MATCH FILES` (`merge_cols_omv`), `ADD FILES` (`merge_rows_omv`), `CASESTOVARS` (`long2wide_omv`), and
+#'   `VARSTOCASES` (`wide2long_omv`) replace the data set like `AGGREGATE` (see above): the commands that follow use
+#'   the new data, which are returned as an additional entry ("<data file>_merged", "_added", "_wide", "_long"). `USE n
+#'   THRU m` (also with `FIRST` and `LAST`) is converted like `N OF CASES` (it replaces a `FILTER BY`, `USE ALL` makes
+#'   all cases available again).
 #' * SPSS-files and the syntax contained in them can involve several data files. In such case, the extracted analyses
 #'   are distributed between the same data files, and a warning is issued.
 #' * The SPSS data files need to be either in the place referred to in the SPSS files (full path), the directory
@@ -82,6 +117,8 @@ spss_to_omv <- function(fleSPV = "", fleSPS = "", crrSPS = NULL, fleOut = "", us
         crrSPS <- spv2sps(fleSPV, rmvInv)
         datFle <- attr(crrSPS, "datafile")
     }
+    # INCLUDE / INSERT are expanded (except for .spv-files, where the log already contains the executed commands)
+    if (!srcLst[["fleSPV"]]) crrSPS <- expInc(crrSPS, fleDir)
     if (length(crrSPS) == 0) stop("The input does not contain any SPSS-commands.")
     if (isStr(fleOut)) {
         warning("fleOut is not yet used: the analyses can only be stored in jamovi-files once create_analyses_omv ",
@@ -97,12 +134,41 @@ spss_to_omv <- function(fleSPV = "", fleSPS = "", crrSPS = NULL, fleOut = "", us
     }
     fndDta <- vapply(stmDta$fle, fndFle, character(1), fleDir = fleDir, USE.NAMES = FALSE)
 
-    # [3] read the data sets and convert the syntax
-    outJMV <- vector("list", length(fndDta))
-    names(outJMV) <- basename(stmDta$fle)
+    # [3] read the data sets and convert the syntax; AGGREGATE-commands that replace the data set (MODE=REPLACE)
+    # split the commands: the following commands use the aggregated data and are stored as a separate entry
+    outJMV <- list()
     for (i in seq_along(fndDta)) {
         dtaFrm <- inp2DF(fndDta[i], usePkg = usePkg, ...)
-        outJMV[[i]] <- sps2jmv(stmDta$stm[[i]], dtaFrm, runMsV = runMsV, frcXfm = frcXfm)
+        # GET FILE can select (KEEP, DROP) and rename variables
+        getRes <- getSel(dtaFrm, stmDta$get[i])
+        aggSeg <- splAgg(stmDta$stm[[i]])
+        prvDta <- getRes$dta
+        for (k in seq_along(aggSeg)) {
+            crrSeg <- aggSeg[[k]]
+            segHdr <- if (k == 1) getRes$cmt else character(0)
+            if (k > 1) {
+                aggRes <- rplSPS(prvDta, crrSeg$cmd, fleDir = fleDir, usePkg = usePkg, ...)
+                if (is.null(aggRes)) {
+                    segHdr <- c("", paste0("# SPSS: ", crrSeg$cmd),
+                                "# Not executed: the following commands use the data set as it was before.")
+                } else {
+                    prvDta <- aggRes$dta
+                    segHdr <- c("", paste0("# SPSS: ", crrSeg$cmd), aggRes$cmt)
+                }
+            }
+            if (length(crrSeg$stm) > 0) {
+                segRes <- sps2jmv(crrSeg$stm, prvDta, runMsV = runMsV, frcXfm = frcXfm)
+                prvDta <- attr(segRes, "dataset")
+            } else {
+                segRes <- structure(character(0), dataset = prvDta)
+            }
+            if (k == 1 && length(crrSeg$stm) == 0) next
+            segRes <- structure(c(segHdr[cumsum(nzchar(segHdr)) > 0], segRes), dataset = attr(segRes, "dataset"))
+            segNme <- if (k == 1) basename(stmDta$fle[i]) else sprintf("%s_%s%s", basename(stmDta$fle[i]),
+                                                                    rplWrd(crrSeg$cmd),
+                                                                    if (k > 2) paste0("_", k - 1) else "")
+            outJMV[[segNme]] <- segRes
+        }
     }
 
     outJMV
@@ -112,11 +178,66 @@ spss_to_omv <- function(fleSPV = "", fleSPS = "", crrSPS = NULL, fleOut = "", us
 # Helper functions of spss_to_omv: assigning the commands to the data files and locating the data files
 # ======================================================================================================================
 
+# expands INCLUDE FILE='...' and INSERT FILE='...' (with their subcommands, such as SYNTAX, ERROR, CD, and ENCODING,
+# which are ignored): the command is replaced with the commands from the syntax file (which are read and cleaned in the
+# same way as the main syntax file; INCLUDE / INSERT in them are expanded as well), preceded and followed by a
+# COMMENT that marks where the file begins and ends. The syntax file is looked for at the position given in the
+# command, in the directories in fleDir (e.g., the directory of the syntax file that contains the command), and in the
+# current working directory (in this order); if only the file name is found in one of these, it is used (this makes it
+# work when the syntax was written on another computer). fleStk are the files that are currently being expanded
+# (to detect circular references). If a file can't be expanded, the command is retained and a warning is issued
+expInc <- function(crrSPS = character(0), fleDir = "", fleStk = character(0)) {
+    isInc <- grepl("^(INCLUDE|INSERT)\\s", crrSPS, ignore.case = TRUE)
+    if (!any(isInc)) return(crrSPS)
+
+    ptnInc <- "^(INCLUDE|INSERT)\\s+(FILE\\s*=\\s*)?(['\"])(.*?)\\3"
+    outSPS <- vector("list", length(crrSPS))
+    for (i in seq_along(crrSPS)) {
+        crrCmd <- crrSPS[i]
+        outSPS[[i]] <- crrCmd
+        if (!isInc[i]) next
+        if (!grepl(ptnInc, crrCmd, ignore.case = TRUE, perl = TRUE)) {
+            warning(sprintf(paste("The syntax file could not be extracted from \"%s\" (it has to be given in quotation",
+                                  "marks, a file handle is not supported): the command is not expanded."), crrCmd),
+                    call. = FALSE)
+            next
+        }
+        fleInc <- gsub("\\\\", "/", sub(paste0(ptnInc, ".*$"), "\\4", crrCmd, ignore.case = TRUE, perl = TRUE))
+        dirCnd <- c(fleDir[nzchar(fleDir)], getwd())
+        fleCnd <- unique(c(fleInc, file.path(dirCnd, fleInc), file.path(dirCnd, basename(fleInc))))
+        fleFnd <- fleCnd[utils::file_test("-f", fleCnd)]
+        if (length(fleFnd) == 0) {
+            warning(sprintf(paste0("The syntax file \"%s\" (%s) was not found (it is expected at the position given ",
+                                   "in the command, in the directory of the syntax file, or in the current working ",
+                                   "directory): the command is not expanded, the commands in the file are missing."),
+                            basename(fleInc), crrCmd), call. = FALSE)
+            next
+        }
+        fleNrm <- normalizePath(fleFnd[1], winslash = "/")
+        if (fleNrm %in% fleStk) {
+            warning(sprintf("The syntax file \"%s\" includes itself (directly or via other files): not expanded again.",
+                            basename(fleInc)), call. = FALSE)
+            next
+        }
+        incSPS <- tryCatch(getSPS(fleFnd[1]), error = function(e) {
+            stop(sprintf("The syntax file \"%s\" (%s) could not be read:\n%s", basename(fleInc), crrCmd,
+                         conditionMessage(e)), call. = FALSE)
+        })
+        incSPS <- expInc(incSPS, unique(c(dirname(fleNrm), fleDir)), c(fleStk, fleNrm))
+        outSPS[[i]] <- c(sprintf("COMMENT begin of the included syntax file %s.", basename(fleInc)), incSPS,
+                         sprintf("COMMENT end of the included syntax file %s.", basename(fleInc)))
+    }
+
+    as.character(unlist(outSPS, use.names = FALSE))
+}
+
 # splits the commands between the data files: GET FILE and GET DATA open a new data file (the commands before the first
 # one of these are assigned to the file given as datFle, if there is any); returns a list with the file names (fle)
-# and a list (stm) with the commands that belong to each of the files (the GET-commands themselves are removed)
+# and a list (stm) with the commands that belong to each of the files (the GET-commands themselves are removed, but
+# kept in get since they may select variables with KEEP and DROP)
 splDta <- function(crrSPS = character(0), datFle = NULL) {
     fleLst <- if (length(datFle) > 0) datFle[1] else NA_character_
+    getLst <- NA_character_
     stmLst <- list(character(0))
     for (crrCmd in crrSPS) {
         if (!grepl("^GET\\s+(FILE|DATA)", crrCmd, ignore.case = TRUE)) {
@@ -131,8 +252,10 @@ splDta <- function(crrSPS = character(0), datFle = NULL) {
         fleGet <- gsub("\\\\", "/", sub(paste0("^.*?", ptnFle, ".*$"), "\\2", crrCmd, ignore.case = TRUE, perl = TRUE))
         if (is.na(fleLst[length(fleLst)]) && length(stmLst[[length(stmLst)]]) == 0) {
             fleLst[length(fleLst)] <- fleGet
+            getLst[length(getLst)] <- crrCmd
         } else {
             fleLst <- c(fleLst, fleGet)
+            getLst <- c(getLst, crrCmd)
             stmLst <- c(stmLst, list(character(0)))
         }
     }
@@ -143,7 +266,7 @@ splDta <- function(crrSPS = character(0), datFle = NULL) {
              "given (e.g., as attribute \"datafile\" of crrSPS).")
     }
 
-    list(fle = fleLst[hasStm], stm = stmLst[hasStm])
+    list(fle = fleLst[hasStm], stm = stmLst[hasStm], get = getLst[hasStm])
 }
 
 # looks for the data file at the position given in the syntax, in the directory of the input file, and in the current
@@ -609,11 +732,22 @@ chkQtd <- function(txtSPS = character(0)) {
 # The function returns a character vector with the jmv-analysis-function-calls (SPSS-commands are included as comments)
 # and the data set (after the modifications through COMPUTE, RECODE, etc.) in the attribute "dataset".
 #
-# The commands are processed one after the other:
-# * COMPUTE, RECODE, IF, DO IF, ... (consecutive commands are collected and executed as a block, so that DO IF-
-#   structures can be handled) are executed with calculate_vars_omv (and thereby with compute_omv and recode_omv)
-# * FILTER, USE ALL, DELETE VARIABLES, and SORT CASES are applied to the data set / the analyses that follow
-# * analyses are converted into jmv-calls (see cnvAnl); not (yet) implemented commands lead to a warning
+# The conversion happens in two passes:
+# [1] All modifications of the data set are carried out first: COMPUTE, RECODE, IF, DO IF, ... (consecutive commands
+#     are collected and executed as a block, so that DO IF-structures can be handled) are executed with
+#     calculate_vars_omv (and thereby with compute_omv and recode_omv), the value labels are assigned
+#     (value_labels_omv), and SORT CASES is executed (only the last SORT CASES, unless commands that depend on the
+#     order of the cases (N OF CASES, SAMPLE, $CASENUM, LAG, OFFSET, ROW) follow the earlier ones). These commands are
+#     (as comments) at the beginning of the output. In this pass, also the cases selected by FILTER BY, N OF CASES, and
+#     SAMPLE are determined (as conditions in jamovi-syntax). DELETE VARIABLES is executed after the analyses (the
+#     variables are retained if they are used in analyses).
+# [2] The analyses are converted into jmv-calls (see cnvAnl). jamovi has no equivalent for FILTER, SPLIT FILE, etc.
+#     that applies to all analyses. The analyses that follow these commands therefore use variables that were
+#     filtered using Computed variables (FILTER(variable, condition); see addSel): F01, F02, ... for the filters
+#     (FILTER BY), S1, S2, ... for N OF CASES and SAMPLE, and the levels of the variables for SPLIT FILE (the analyses
+#     are repeated for each level). The names of these variables consist of the name of the original variable and the
+#     suffix. FILTER OFF and USE ALL, SPLIT FILE OFF, ... cause that the original variables are used again.
+# Not (yet) implemented commands lead to a warning.
 # ======================================================================================================================
 sps2jmv <- function(crrSPS = character(0), dtaFrm = NULL, runMsV = FALSE, frcXfm = FALSE) {
     if (!is.character(crrSPS) || length(crrSPS) == 0) {
@@ -625,27 +759,36 @@ sps2jmv <- function(crrSPS = character(0), dtaFrm = NULL, runMsV = FALSE, frcXfm
     crrSPS <- vapply(crrSPS, function(x) qtdMap(x, function(y) gsub("([A-Za-z0-9_.@])\\$", "\\1_", y)), character(1),
                      USE.NAMES = FALSE)
 
-    outJMV <- character(0)
-    # condition (R-syntax) that is set by FILTER (and removed by FILTER OFF / USE ALL) and that restricts the analyses
-    fltAnl <- ""
+    # ==================================================================================================================
+    # [1] modifications of the data set (comments for them are stored in trfLst, the conditions for selecting cases
+    #     with FILTER BY, N OF CASES, and SAMPLE are stored in ctlLst, the variables to be deleted in delLst)
+    # ==================================================================================================================
+    kndSPS <- vapply(crrSPS, cmdKnd, character(1), USE.NAMES = FALSE)
+    idxSPS <- seq_along(crrSPS)
+    # SORT CASES is only executed if it is the last one or if commands that depend on the order of the cases follow
+    srtPos <- which(kndSPS == "sort")
+    rowDep <- grepl("^(N OF CASES|SAMPLE)\\s|^USE\\s+(FIRST|[0-9])|\\$CASENUM|\\b(LAG|OFFSET|ROW)\\s*\\(", crrSPS)
+    # the original position of the cases (the cases are identified by it when selecting them with N OF CASES / SAMPLE)
+    rowIds <- seq_len(nrow(dtaFrm))
+    rowAlv <- rowIds
+    trfLst <- vector("list", length(crrSPS))
+    ctlLst <- vector("list", length(crrSPS))
+    delLst <- vector("list", length(crrSPS))
+    rnmLst <- list()
     i <- 1
     while (i <= length(crrSPS)) {
         crrCmd <- crrSPS[i]
-        crrKnd <- cmdKnd(crrCmd)
+        crrKnd <- kndSPS[i]
         if        (crrKnd == "calc") {
             # collect the block of commands that modify the data (DO IF-structures must not be torn apart)
             blkSyn <- character(0)
-            ign4Dt <- character(0)
             dptIf  <- 0
             j <- i
             while (j <= length(crrSPS)) {
-                nxtKnd <- cmdKnd(crrSPS[j])
-                if (nxtKnd == "calc") {
+                if (kndSPS[j] == "calc") {
                     dptIf  <- dptIf + grepl("^DO IF\\s", crrSPS[j]) - grepl("^END IF", crrSPS[j])
                     blkSyn <- c(blkSyn, crrSPS[j])
-                } else if (dptIf > 0 && nxtKnd == "ign") {
-                    ign4Dt <- c(ign4Dt, crrSPS[j])
-                } else {
+                } else if (!(dptIf > 0 && kndSPS[j] == "ign")) {
                     break
                 }
                 j <- j + 1
@@ -663,17 +806,26 @@ sps2jmv <- function(crrSPS = character(0), dtaFrm = NULL, runMsV = FALSE, frcXfm
                                                 i, j - 1, paste(blkSyn, collapse = "\n"), conditionMessage(e)),
                                         call. = FALSE)
                                })
-            outJMV <- c(outJMV, "", paste0("# SPSS: ", c(blkSyn, ign4Dt)))
+            trfLst[[i]] <- c("", paste0("# SPSS: ", blkSyn))
             i <- j
             next
-        } else if (crrKnd == "ign") {
-            outJMV <- c(outJMV, "", paste0("# SPSS: ", crrCmd))
         } else if (crrKnd == "lbl") {
             # commands for labels (the labels of the filter variable don't matter); value labels are assigned using
             # value_labels_omv, errors and warnings are issued as warnings (and are noted in the output)
-            outJMV <- c(outJMV, "", paste0("# SPSS: ", crrCmd))
+            trfLst[[i]] <- c("", paste0("# SPSS: ", crrCmd))
             if (grepl("filter__", crrCmd, fixed = TRUE)) {
                 # not converted, no warning
+            } else if (grepl("^VARIABLE (LABELS|LEVEL)\\s", crrCmd)) {
+                # variable labels (label_vars_omv) and the measurement level (the type of the column)
+                lblRes <- cptMsg(function() if (grepl("^VARIABLE LABELS", crrCmd)) lblVrs(dtaFrm, crrCmd) else
+                                 lvlVrs(dtaFrm, crrCmd), dtaFrm)
+                dtaFrm <- lblRes$val
+                for (crrMsg in lblRes$msg) {
+                    warning(sprintf("SPSS-command no. %d: %s", i, trimws(crrMsg)), call. = FALSE)
+                }
+                if (length(lblRes$msg) > 0) {
+                    trfLst[[i]] <- c(trfLst[[i]], "# Not (or only partly) applied (see warnings).")
+                }
             } else if (grepl("^(ADD )?VALUE LABELS\\s", crrCmd)) {
                 lblMsg <- character(0)
                 dtaFrm <- withCallingHandlers(
@@ -690,64 +842,226 @@ sps2jmv <- function(crrSPS = character(0), dtaFrm = NULL, runMsV = FALSE, frcXfm
                     warning(sprintf("SPSS-command no. %d: %s", i, trimws(crrMsg)), call. = FALSE)
                 }
                 if (length(lblMsg) > 0) {
-                    outJMV <- c(outJMV, "# The labels were not (or only partly) applied (see warnings).")
+                    trfLst[[i]] <- c(trfLst[[i]], "# The labels were not (or only partly) applied (see warnings).")
                 }
             } else {
                 warning(sprintf("SPSS-command no. %d not converted: %s", i, crrCmd), call. = FALSE)
             }
-        } else if (crrKnd == "split") {
-            warning(sprintf("SPLIT FILE (no. %d): the following analyses don't honour that split.", i), call. = FALSE)
-            outJMV <- c(outJMV, "", paste("#", strrep("=", 100)), paste0("# SPSS: ", crrCmd),
-                        "# SPLIT FILE produces separate analyses for each step of the variable(s). The analyses that",
-                        "# follow DON'T honour that split (up to SPLIT FILE OFF), their results will be different.",
-                        paste("#", strrep("=", 100)))
-        } else if (crrKnd == "filter") {
-            outJMV <- c(outJMV, "", paste0("# SPSS: ", crrCmd))
-            if (grepl("^(FILTER OFF|USE ALL)", crrCmd)) {
-                fltAnl <- ""
-            } else if (grepl("^FILTER BY", crrCmd)) {
-                fltVar <- fixVar(trimws(sub("\\.$", "", sub("^FILTER BY", "", crrCmd))), crrCmd, names(dtaFrm))
-                fltAnl <- if (length(fltVar) == 1 && !grepl("^#", fltVar)) fltCnd(dtaFrm, fltVar) else NULL
-                if (is.null(fltAnl)) {
-                    warning(sprintf("The filter no. %d could not be converted, the analyses are NOT filtered.", i),
-                            call. = FALSE)
-                    fltAnl <- ""
-                    outJMV <- c(outJMV, "# The filter variable was not found or has an unsupported type: not applied.")
-                } else {
-                    outJMV <- c(outJMV, paste0("# The analyses below use the cases where ", fltAnl, "."))
-                }
-            } else {
-                # USE with a range of cases, i.e., for time series
-                outJMV <- c(outJMV, "# This SPSS-command designates a time range (time series): not implemented.")
-            }
-        } else if (crrKnd == "delete") {
-            outJMV <- c(outJMV, "", paste0("# SPSS: ", crrCmd))
-            delVar <- strSpl(sub("\\.$", "", sub("^DELETE VARIABLES", "", crrCmd)), "\\s+")
-            delVar <- fixVar(delVar, crrCmd, names(dtaFrm))
-            if (any(grepl("^#", delVar))) delVar <- delVar[!grepl("^#", delVar)]
-            attLst <- bckAtt(dtaFrm)
-            dtaFrm <- rstAtt(dtaFrm[, setdiff(names(dtaFrm), delVar), drop = FALSE], attLst)
-            if (nzchar(fltAnl) && !all(all.vars(parse(text = fltAnl)) %in% names(dtaFrm))) fltAnl <- ""
         } else if (crrKnd == "sort") {
-            outJMV <- c(outJMV, "", paste0("# SPSS: ", crrCmd))
+            trfLst[[i]] <- c("", paste0("# SPSS: ", crrCmd))
             srtVar <- srtCmd(crrCmd, names(dtaFrm))
+            nxtPos <- srtPos[srtPos > i][1]
             if (is.null(srtVar)) {
                 warning(sprintf("SORT CASES no. %d could not be executed (variable(s) not found).", i), call. = FALSE)
-                outJMV <- c(outJMV, "# Not executed: variable(s) not found in the data set.")
+                trfLst[[i]] <- c(trfLst[[i]], "# Not executed: variable(s) not found in the data set.")
+            } else if (is.na(nxtPos) || any(rowDep & idxSPS > i & idxSPS < nxtPos)) {
+                dtaFrm[, ".rowIdn"] <- rowIds
+                dtaFrm <- sort_omv(dtaInp = dtaFrm, varSrt = srtVar)
+                rowIds <- dtaFrm[, ".rowIdn"]
+                dtaFrm[, ".rowIdn"] <- NULL
             } else {
-                dtaFrm <- srtFrm(dtaFrm, srtVar)
+                lstPos <- srtPos[length(srtPos)]
+                trfLst[[i]] <- c(trfLst[[i]],
+                                 sprintf("# Not executed: the data set is sorted later (command no. %d: %s),", lstPos,
+                                         sub("\\.$", "", crrSPS[lstPos])),
+                                 "# which determines the order of the cases.")
             }
-        } else if (crrKnd == "anl") {
-            outJMV <- c(outJMV, cnvAnl(crrCmd, dtaFrm, fltAnl, runMsV, i))
-        } else {
-            warning(sprintf("SPSS-command no. %d is not (yet) implemented: %s", i, crrCmd), call. = FALSE)
-            outJMV <- c(outJMV, "", paste0("# SPSS: ", crrCmd), "# This SPSS-command is not (yet) implemented.")
+        } else if (crrKnd == "delete") {
+            trfLst[[i]] <- c("", paste0("# SPSS: ", crrCmd))
+            delVar <- strSpl(sub("\\.$", "", sub("^DELETE VARIABLES", "", crrCmd)), "\\s+")
+            delVar <- fixVar(delVar, crrCmd, names(dtaFrm))
+            delLst[[i]] <- delVar[!grepl("^#", delVar)]
+        } else if (crrKnd == "filter" && grepl("^FILTER BY", crrCmd)) {
+            # the condition is the formula of the filter variable (if it is a Computed variable, e.g.: COMPUTE
+            # filter_$ = (x > 5)), otherwise it is derived from the variable (see fltCnd)
+            fltVar <- fixVar(trimws(sub("\\.$", "", sub("^FILTER BY", "", crrCmd))), crrCmd, names(dtaFrm))
+            fltFml <- if (length(fltVar) == 1 && !grepl("^#", fltVar)) attr(dtaFrm[, fltVar], "formula") else NULL
+            fltRes <- if (length(fltVar) != 1 || grepl("^#", fltVar)) {
+                NULL
+            } else if (is.character(fltFml) && length(fltFml) == 1 && nzchar(fltFml)) {
+                fltFml
+            } else {
+                fltCnd(dtaFrm, fltVar)
+            }
+            ctlLst[[i]] <- list(typ = "F", cnd = fltRes)
+        } else if (crrKnd == "filter" && grepl("^USE\\s", crrCmd) && !grepl("^USE\\s+ALL", crrCmd)) {
+            # USE n THRU m: like N OF CASES, but the other cases are not removed (USE ALL makes them available again)
+            useRes <- useCmd(crrCmd, rowIds, rowAlv, any(grepl("^DATE\\s", crrSPS)))
+            if (is.null(useRes)) {
+                warning(sprintf("SPSS-command no. %d could not be converted (time series are not supported): %s", i,
+                                crrCmd), call. = FALSE)
+            } else {
+                ctlLst[[i]] <- list(typ = "S", ids = useRes$ids, txt = useRes$txt)
+            }
+        } else if (crrKnd == "rows") {
+            rowRes <- rowCmd(crrCmd, rowIds, rowAlv)
+            if (is.null(rowRes)) {
+                warning(sprintf("SPSS-command no. %d could not be converted: %s", i, crrCmd), call. = FALSE)
+            } else {
+                rowAlv <- rowRes$ids
+                ctlLst[[i]] <- list(typ = "S", ids = rowRes$ids, txt = rowRes$txt)
+            }
+        } else if (crrKnd == "rnm") {
+            trfLst[[i]] <- c("", paste0("# SPSS: ", crrCmd))
+            rnmDef <- rnmPrs(crrCmd, crrCmd, names(dtaFrm))
+            if (is.null(rnmDef)) {
+                trfLst[[i]] <- c(trfLst[[i]], "# Not executed (see warnings).")
+            } else {
+                dtaFrm <- rnmFrm(dtaFrm, rnmDef$old, rnmDef$new)
+                rnmLst[[length(rnmLst) + 1]] <- list(idx = i, old = rnmDef$old, new = rnmDef$new)
+                trfLst[[i]] <- c(trfLst[[i]], "# The names in the analyses before this command are adapted.")
+            }
+        } else if (crrKnd == "srv") {
+            trfLst[[i]] <- c("", paste0("# SPSS: ", crrCmd))
+            srvRes <- srvVrs(dtaFrm, crrCmd)
+            if (is.null(srvRes)) trfLst[[i]] <- c(trfLst[[i]], "# Not executed (see warnings).") else dtaFrm <- srvRes
+        } else if (crrKnd == "agg" || crrKnd == "rpl") {
+            trfLst[[i]] <- c("", paste0("# SPSS: ", crrCmd))
+            aggRes <- if (crrKnd == "agg" && aggMde(crrCmd) == "ADDVARIABLES") aggSPS(dtaFrm, crrCmd) else NULL
+            if (is.null(aggRes)) {
+                if (crrKnd == "rpl" || aggMde(crrCmd) != "ADDVARIABLES") {
+                    warning(sprintf(paste("SPSS-command no. %d replaces the data set or writes a file: only converted",
+                                          "by spss_to_omv (not by sps2jmv)."), i), call. = FALSE)
+                }
+                trfLst[[i]] <- c(trfLst[[i]], "# Not executed.")
+            } else {
+                dtaFrm <- aggRes$dta
+                trfLst[[i]] <- c(trfLst[[i]], aggRes$cmt)
+            }
         }
         i <- i + 1
     }
 
+    # the suffixes for the selection of cases: F01, F02, ... for the (different) filters, and S1, S2, ... for
+    # N OF CASES and SAMPLE (the number of digits depends on how many are there)
+    fltKey <- unique(unlist(lapply(ctlLst, function(x) if (identical(x$typ, "F")) x$cnd)))
+    fltWdt <- as.integer(max(2, nchar(length(fltKey))))
+    smpIdx <- which(vapply(ctlLst, function(x) identical(x$typ, "S"), logical(1)))
+
+    # ==================================================================================================================
+    # [2] the analyses (and the commands that select cases)
+    # ==================================================================================================================
+    anlLne <- character(0)
+    # the selection of cases that is currently active, either NULL or a list with a suffix (tag) and a condition (cnd)
+    selFlt <- NULL
+    selSmp <- NULL
+    # the levels of the variables used for SPLIT FILE (a list with a suffix, a condition, and a description)
+    splLst <- NULL
+    for (i in idxSPS) {
+        crrCmd <- crrSPS[i]
+        crrKnd <- kndSPS[i]
+        # commands before RENAME VARIABLES use the new names (all modifications of the data are carried out first)
+        if (crrKnd %in% c("anl", "split")) crrCmd <- mapRnm(crrCmd, rnmLst, i)
+        if (crrKnd == "anl" && !identical(crrCmd, crrSPS[i])) {
+            anlLne <- c(anlLne, "", "# The names of the variables are adapted to a later RENAME VARIABLES.")
+        }
+        if        (crrKnd %in% c("calc", "lbl", "sort", "delete", "agg", "rnm", "srv", "rpl")) {
+            # already processed in [1] (and noted in the comments at the beginning)
+            next
+        } else if (crrKnd == "ign") {
+            anlLne <- c(anlLne, "", paste0("# SPSS: ", crrCmd))
+        } else if (crrKnd == "split") {
+            anlLne <- c(anlLne, "", paste0("# SPSS: ", crrCmd))
+            splLst <- NULL
+            if (grepl("^SPLIT FILE OFF", crrCmd)) {
+                anlLne <- c(anlLne, "# The analyses below are no longer split.")
+                next
+            }
+            splVar <- strSpl(sub("\\.$", "", sub("^SPLIT FILE\\s+((LAYERED|SEPARATE)\\s+)?BY\\s+", "", crrCmd)), "\\s+")
+            splVar <- fixVar(splVar, crrCmd, names(dtaFrm))
+            if (length(splVar) == 0 || any(grepl("^#", splVar))) {
+                warning(sprintf("SPLIT FILE (no. %d) could not be converted: the analyses below are NOT split.", i),
+                        call. = FALSE)
+                anlLne <- c(anlLne, "# Variable(s) not found: the analyses below are not split.")
+            } else {
+                splLst <- splCmb(dtaFrm, splVar)
+                if (length(splLst) == 0) splLst <- NULL
+                anlLne <- c(anlLne, "# jamovi has no split-file. The analyses below are repeated for each level (each",
+                            paste("# combination of levels) of", paste(splVar, collapse = ", "), "with variables that"),
+                            "# are filtered using FILTER (the suffix is the level).")
+            }
+        } else if (crrKnd == "filter") {
+            anlLne <- c(anlLne, "", paste0("# SPSS: ", crrCmd))
+            if (grepl("^(FILTER OFF|USE ALL)", crrCmd)) {
+                selFlt <- NULL
+                if (grepl("^USE ALL", crrCmd)) selSmp <- NULL
+                anlLne <- c(anlLne, "# The analyses below use the original variables again.")
+            } else if (grepl("^FILTER BY", crrCmd)) {
+                fltTxt <- ctlLst[[i]]$cnd
+                if (is.null(fltTxt)) {
+                    warning(sprintf("The filter no. %d could not be converted, the analyses are NOT filtered.", i),
+                            call. = FALSE)
+                    selFlt <- NULL
+                    anlLne <- c(anlLne, "# The filter variable was not found or has an unsupported type: not applied.")
+                } else {
+                    selFlt <- list(tag = sprintf("F%0*d", fltWdt, match(fltTxt, fltKey)),
+                                   cnd = mapRnm(fltTxt, rnmLst, i))
+                    anlLne <- c(anlLne, selTxt(selFlt, "filtered"))
+                }
+            } else if (is.null(ctlLst[[i]])) {
+                anlLne <- c(anlLne, "# Not converted (see warnings): the analyses below don't honour this command.")
+            } else {
+                # USE n THRU m replaces the filter (FILTER BY) and is handled like N OF CASES
+                selFlt <- NULL
+                selSmp <- list(tag = sprintf("S%0*d", as.integer(nchar(length(smpIdx))), match(i, smpIdx)),
+                               cnd = rowFml(match(ctlLst[[i]]$ids, rowIds)))
+                anlLne <- c(anlLne, paste0("# ", ctlLst[[i]]$txt), selTxt(selSmp, "restricted to the selected cases"))
+            }
+        } else if (crrKnd == "rows") {
+            anlLne <- c(anlLne, "", paste0("# SPSS: ", crrCmd))
+            if (is.null(ctlLst[[i]])) {
+                anlLne <- c(anlLne, "# Not converted (see warnings): the analyses below don't honour this command.")
+            } else {
+                smpCnd <- rowFml(match(ctlLst[[i]]$ids, rowIds))
+                smpWdt <- as.integer(nchar(length(smpIdx)))
+                selSmp <- list(tag = sprintf("S%0*d", smpWdt, match(i, smpIdx)), cnd = smpCnd)
+                anlLne <- c(anlLne, paste0("# ", ctlLst[[i]]$txt), selTxt(selSmp, "restricted to the selected cases"))
+            }
+        } else if (crrKnd == "anl") {
+            selLst <- Filter(Negate(is.null), list(selFlt, selSmp))
+            for (k in seq_len(max(length(splLst), 1))) {
+                crrSel <- c(selLst, if (!is.null(splLst)) list(splLst[[k]]))
+                # the warnings are only issued once (not for each level)
+                if (k == 1) {
+                    anlRes <- cnvAnl(crrCmd, dtaFrm, crrSel, runMsV, i)
+                } else {
+                    anlRes <- suppressWarnings(cnvAnl(crrCmd, dtaFrm, crrSel, runMsV, i))
+                }
+                dtaFrm <- attr(anlRes, "dataset")
+                anlPfx <- attr(anlRes, "prefix")
+                anlRes <- as.vector(anlRes)
+                anlRst <- anlRes[seq_along(anlRes) > anlPfx]
+                if (is.null(splLst) || length(anlRst) == 0) {
+                    anlLne <- c(anlLne, anlRes)
+                    break
+                }
+                anlLne <- c(anlLne, if (k == 1) anlRes[seq_along(anlRes) <= anlPfx] else "",
+                            paste0("# SPLIT FILE: ", splLst[[k]]$txt), anlRst)
+            }
+        } else {
+            warning(sprintf("SPSS-command no. %d is not (yet) implemented: %s", i, crrCmd), call. = FALSE)
+            anlLne <- c(anlLne, "", paste0("# SPSS: ", crrCmd), "# This SPSS-command is not (yet) implemented.")
+        }
+    }
+
+    # DELETE VARIABLES is executed after the analyses (variables that are used in analyses or in the formulas of
+    # Computed variables are retained)
+    for (i in which(!vapply(delLst, is.null, logical(1)))) {
+        usdTxt <- paste(c(anlLne[!grepl("^#", anlLne)], unlist(lapply(dtaFrm, attr, "formula"))), collapse = " ")
+        usdTkn <- unlist(regmatches(usdTxt, gregexpr("[A-Za-z0-9_.@]+|`[^`]+`", usdTxt)))
+        usdTkn <- gsub("`", "", usdTkn, fixed = TRUE)
+        delNme <- mapNme(delLst[[i]], rnmLst, i)
+        keepVr <- delNme[delNme %in% usdTkn]
+        delVar <- setdiff(delNme, keepVr)
+        if (length(keepVr) > 0) {
+            trfLst[[i]] <- c(trfLst[[i]],
+                             paste("# Not deleted (they are used in analyses):", paste(keepVr, collapse = ", ")))
+        }
+        dtaFrm <- selCol(dtaFrm, setdiff(names(dtaFrm), delVar))
+    }
+
     # clean up the output vector: remove empty first and last lines, and adjacent duplicate lines
-    outJMV <- rmvDup(outJMV)
+    outJMV <- rmvDup(c(unlist(trfLst), anlLne))
     outJMV <- outJMV[cumsum(nzchar(outJMV)) > 0]
     while (length(outJMV) > 0 && !nzchar(outJMV[length(outJMV)])) outJMV <- outJMV[-length(outJMV)]
     attr(outJMV, "dataset") <- dtaFrm
@@ -755,28 +1069,45 @@ sps2jmv <- function(crrSPS = character(0), dtaFrm = NULL, runMsV = FALSE, frcXfm
     outJMV
 }
 
+# the comment that describes which variables the following analyses use (for FILTER BY, N OF CASES, and SAMPLE)
+selTxt <- function(crrSel = NULL, txtSel = "") {
+    c(sprintf("# The analyses below use variables that are %s (Computed variables with the suffix _%s):",
+              txtSel, crrSel$tag),
+      sprintf("# <variable>_%s = FILTER(<variable>, %s)", crrSel$tag, crrSel$cnd))
+}
+
 # the type of a command: calc - modifies the data via calculate_vars_omv; ign - ignored (no influence on the data or the
-# analyses); lbl - labels, levels, etc. (not converted); split, filter, delete, sort - see sps2jmv; anl - analysis
+# analyses); lbl - labels, levels, etc. (not converted); rows - N OF CASES and SAMPLE; split, filter, delete, sort - see
+# sps2jmv; rnm, srv - RENAME / SORT VARIABLES; rpl - MATCH FILES, ADD FILES, CASESTOVARS, VARSTOCASES; agg - AGGREGATE
+# (see splAgg, rplSPS); anl - analysis
 cmdKnd <- function(crrCmd = "") {
     if        (grepl("^(COMPUTE|RECODE|DO IF|ELSE IF)\\s|^IF\\s*\\(|^(ELSE|END IF)\\.", crrCmd)) {
         "calc"
     } else if (grepl(paste0("^(EXECUTE|COMMENT|TITLE|SUBTITLE|SET|DATASET|PRESERVE|RESTORE|CACHE|FORMATS|SAVE|GET|",
                             "NEW FILE|FINISH|OUTPUT|DISPLAY|SHOW|ECHO|VARIABLE WIDTH|VARIABLE ALIGNMENT|",
-                            "VARIABLE ROLE)(\\s|\\.|$)"), crrCmd)) {
+                            "VARIABLE ROLE|INCLUDE|INSERT)(\\s|\\.|$)"), crrCmd)) {
         "ign"
     } else if (grepl("^(VARIABLE LABELS|VALUE LABELS|ADD VALUE LABELS|VARIABLE LEVEL|MISSING VALUES|NUMERIC|STRING)\\s",
                      crrCmd)) {
         "lbl"
-    } else if (grepl("^SPLIT FILE", crrCmd) && !grepl("^SPLIT FILE OFF", crrCmd)) {
+    } else if (grepl("^SPLIT FILE", crrCmd)) {
         "split"
-    } else if (grepl("^SPLIT FILE OFF", crrCmd)) {
-        "ign"
+    } else if (grepl("^(N OF CASES|SAMPLE)\\s", crrCmd)) {
+        "rows"
     } else if (grepl("^(FILTER|USE)(\\s|\\.)", crrCmd)) {
         "filter"
     } else if (grepl("^DELETE VARIABLES\\s", crrCmd)) {
         "delete"
     } else if (grepl("^SORT CASES\\s", crrCmd)) {
         "sort"
+    } else if (grepl("^RENAME VARIABLES(\\s|\\.|$)", crrCmd)) {
+        "rnm"
+    } else if (grepl("^SORT VARIABLES(\\s|\\.|$)", crrCmd)) {
+        "srv"
+    } else if (grepl("^(MATCH FILES|ADD FILES|CASESTOVARS|VARSTOCASES)(\\s|\\.|$)", crrCmd)) {
+        "rpl"
+    } else if (grepl("^AGGREGATE(\\s|\\.|$)", crrCmd)) {
+        "agg"
     } else if (grepl(grpAnl, crrCmd)) {
         "anl"
     } else {
@@ -784,10 +1115,11 @@ cmdKnd <- function(crrCmd = "") {
     }
 }
 
-# the (R-)condition for restricting the analyses to the cases that are selected by a filter variable (SPSS: all cases
-# for which the variable is not 0 and not missing; the lowest level of a factor stands for 0), NULL if it can't be done
+# the (jamovi-)condition for restricting the analyses to the cases that are selected by a filter variable (SPSS: all
+# cases for which the variable is not 0 and not missing; the lowest level of a factor stands for 0), NULL if it can't be
+# done
 fltCnd <- function(dtaFrm = NULL, fltVar = "") {
-    crrCol <- dtaFrm[[fltVar]]
+    crrCol <- dtaFrm[, fltVar]
     if        (is.numeric(crrCol) || is.logical(crrCol)) {
         paste0(fmtNme(fltVar), " != 0")
     } else if (is.factor(crrCol)) {
@@ -797,6 +1129,123 @@ fltCnd <- function(dtaFrm = NULL, fltVar = "") {
     } else {
         NULL
     }
+}
+
+# N OF CASES n (the first n cases) and SAMPLE p / SAMPLE n FROM m (a random sample of the proportion p of the cases /
+# of n of the first m cases): returns the selected cases (ids: the original positions of the cases, in the order of the
+# data) and a description (txt); crrIds are all cases (in the order of the data) and crrAlv are the cases that are
+# still selected by earlier commands of this kind; NULL if the command can't be converted
+rowCmd <- function(crrCmd = "", crrIds = integer(0), crrAlv = integer(0)) {
+    crrAlv <- crrIds[crrIds %in% crrAlv]
+    crrPrm <- trimws(sub("\\.$", "", sub("^(N OF CASES|SAMPLE)\\s+", "", crrCmd)))
+    if (grepl("^N OF CASES", crrCmd)) {
+        numRow <- suppressWarnings(as.integer(sub("\\s.*$", "", crrPrm)))
+        if (is.na(numRow) || numRow < 0) return(NULL)
+        numRow <- min(numRow, length(crrAlv))
+
+        return(list(ids = crrAlv[seq_len(numRow)],
+                    txt = sprintf("N OF CASES: the first %d cases are selected.", numRow)))
+    }
+    if (grepl("\\sFROM\\s", crrPrm)) {
+        numPrm <- suppressWarnings(as.integer(strSpl(crrPrm, "\\s+FROM\\s+")))
+        if (length(numPrm) != 2 || anyNA(numPrm) || any(numPrm < 0)) return(NULL)
+        crrAlv <- crrAlv[seq_len(min(numPrm[2], length(crrAlv)))]
+        numRow <- min(numPrm[1], length(crrAlv))
+    } else {
+        prpRow <- suppressWarnings(as.numeric(crrPrm))
+        if (is.na(prpRow) || prpRow <= 0 || prpRow >= 1) return(NULL)
+        numRow <- round(prpRow * length(crrAlv))
+    }
+    smpIds <- crrAlv[sort(sample.int(length(crrAlv), numRow))]
+
+    list(ids = smpIds, txt = sprintf(paste("SAMPLE: a random sample of %d cases was drawn (during the conversion), the",
+                                           "cases are selected via their row number; SPSS draws a different sample."),
+                                     numRow))
+}
+
+# the condition for selecting rows (positions): ROW() <= n for the first n rows; otherwise, ranges of rows (consecutive
+# rows, e.g., ROW() >= 9 and ROW() <= 20), linked with "or", or MATCH(ROW(), ...) - whichever is shorter (ranges are
+# shorter for rows in a few blocks, e.g., after sorting; MATCH is shorter for scattered rows, e.g., from SAMPLE)
+rowFml <- function(crrPos = integer(0)) {
+    crrPos <- sort(unique(crrPos))
+    if (identical(as.integer(crrPos), seq_along(crrPos))) return(sprintf("ROW() <= %d", length(crrPos)))
+
+    mtcFml <- sprintf("MATCH(ROW(), %s)", paste(crrPos, collapse = ", "))
+    # blocks of consecutive rows
+    endPos <- c(which(diff(crrPos) != 1), length(crrPos))
+    bgnPos <- c(1, endPos[-length(endPos)] + 1)
+    rngFml <- ifelse(crrPos[endPos] == crrPos[bgnPos], sprintf("ROW() == %d", crrPos[bgnPos]),
+                     sprintf("ROW() >= %d and ROW() <= %d", crrPos[bgnPos], crrPos[endPos]))
+    if (length(rngFml) > 1) rngFml <- ifelse(grepl(" and ", rngFml, fixed = TRUE), paste0("(", rngFml, ")"), rngFml)
+    rngFml <- paste(rngFml, collapse = " or ")
+
+    if (nchar(rngFml) < nchar(mtcFml)) rngFml else mtcFml
+}
+
+# the levels (or the combinations of levels) of the variables for SPLIT FILE: a list that contains for each of them the
+# suffix for the variable (tag), the condition (cnd; jamovi-syntax), and a description (txt)
+splCmb <- function(dtaFrm = NULL, splVar = character(0)) {
+    cmbFrm <- unique(dtaFrm[stats::complete.cases(dtaFrm[, splVar, drop = FALSE]), splVar, drop = FALSE])
+    cmbFrm <- cmbFrm[do.call(order, lapply(cmbFrm, function(x) if (is.factor(x)) as.integer(x) else x)), , drop = FALSE]
+    fmtLvl <- function(crrVlu) {
+        if (is.numeric(crrVlu)) format(crrVlu, scientific = FALSE, trim = TRUE) else as.character(crrVlu)
+    }
+    lapply(seq_len(nrow(cmbFrm)), function(j) {
+        lvlTxt <- vapply(splVar, function(x) fmtLvl(cmbFrm[, x][j]), character(1))
+        lvlCnd <- ifelse(vapply(splVar, function(x) is.numeric(cmbFrm[, x]), logical(1)), lvlTxt,
+                         paste0("\"", gsub("\"", "\\\\\"", lvlTxt), "\""))
+        list(tag = gsub("^_+|_+$", "", gsub("[^[:alnum:]]+", "_", paste(lvlTxt, collapse = "_"))),
+             cnd = paste(sprintf("%s == %s", fmtNme(splVar), lvlCnd), collapse = " and "),
+             txt = paste(sprintf("%s = %s", splVar, lvlTxt), collapse = ", "))
+    })
+}
+
+# adds the variables (crrVar) filtered with the selection (selCmp: a list with components that contain a suffix (tag)
+# and a condition (cnd; jamovi-syntax)) to the data set as Computed variables: <variable>_<suffix> = FILTER(<variable>,
+# <condition>) (if there are several components, their suffixes are combined, and the conditions linked with "and").
+# An existing variable with the same name is re-used if it contains the same formula (otherwise a number is added).
+# Returns a list with the data set (dta), the names of the new variables (nme), and comments (cmt) or NULL if the
+# variables could not be created
+addSel <- function(dtaFrm = NULL, crrVar = character(0), selCmp = list(), crrCmd = "") {
+    selTag <- paste(vapply(selCmp, function(x) x$tag, character(1)), collapse = "_")
+    selCnd <- vapply(selCmp, function(x) x$cnd, character(1))
+    selCnd <- if (length(selCnd) == 1) selCnd else paste0("(", selCnd, ")", collapse = " and ")
+    nmeNew <- character(0)
+    cmtNew <- character(0)
+    for (crrNme in crrVar) {
+        fmlTxt <- sprintf("FILTER(%s, %s)", fmtNme(crrNme), selCnd)
+        tmpFrm <- tryCatch(compute_omv(dtaInp = dtaFrm, crrSyn = paste0("jmvSelTmp = ", fmlTxt)),
+                           error = function(e) NULL)
+        if (is.null(tmpFrm)) {
+            warning(sprintf("The variable %s could not be filtered with the condition %s (%s).", crrNme, selCnd,
+                            crrCmd), call. = FALSE)
+            return(NULL)
+        }
+        newCol <- tmpFrm[, "jmvSelTmp"]
+        newFml <- attr(newCol, "formula")
+        j <- 1
+        repeat {
+            tgtNme <- paste0(crrNme, "_", selTag, if (j > 1) paste0("_", j))
+            if (!(tgtNme %in% names(dtaFrm))) break
+            if (is.null(newFml)) {
+                if (identical(as.vector(dtaFrm[, tgtNme]), as.vector(newCol))) break
+            } else {
+                if (identical(attr(dtaFrm[, tgtNme], "formula"), newFml)) break
+            }
+            j <- j + 1
+        }
+        if (!(tgtNme %in% names(dtaFrm))) {
+            dtaFrm[, tgtNme] <- newCol
+            cmtNew <- c(cmtNew, sprintf("# Computed variable: %s = %s", tgtNme, fmlTxt))
+            if (all(is.na(newCol))) {
+                warning(sprintf("The condition for selecting cases (%s) selects no cases (%s).", selCnd, crrCmd),
+                        call. = FALSE)
+            }
+        }
+        nmeNew <- c(nmeNew, tgtNme)
+    }
+
+    list(dta = dtaFrm, nme = nmeNew, cmt = cmtNew)
 }
 
 # SORT CASES BY a (D) b (A): returns the variables for srtFrm (descending order: "-" in front of the name)
@@ -822,11 +1271,17 @@ srtCmd <- function(crrCmd = "", allVar = character(0)) {
 # (fnc), its arguments (arg), comments (cmt), and a condition for selecting cases (flt; e.g., the groups that are
 # compared), and finally assembles the jmv-command.
 # ======================================================================================================================
-cnvAnl <- function(crrCmd = "", dtaFrm = NULL, fltAnl = "", runMsV = FALSE, lneNmb = NA) {
+cnvAnl <- function(crrCmd = "", dtaFrm = NULL, selLst = list(), runMsV = FALSE, lneNmb = NA) {
     hdrLne <- c("", paste0("# SPSS: ", crrCmd))
+    # the result: the lines, the data set (it may have obtained variables that are filtered; see addSel), and the
+    # number of lines at the beginning that describe the command (header and comments)
+    rtnAnl <- function(inpLne = character(0), nmbPfx = length(inpLne)) {
+        structure(inpLne, dataset = dtaFrm, prefix = nmbPfx)
+    }
     crrSPS <- spSub(crrCmd)
     crrTyp <- typAnl(crrSPS)
     if (crrTyp$id != "ukn" && !hasPkg("jmv")) stop("Converting analyses requires the package jmv.")
+    selCmt <- character(0)
     if (crrTyp$id != "ukn") {
         crrVar <- getVar(crrSPS, dtaFrm)
         # 0 - no missing variables; 1 - missing variables, but run analyses with those variables excluded;
@@ -839,15 +1294,62 @@ cnvAnl <- function(crrCmd = "", dtaFrm = NULL, fltAnl = "", runMsV = FALSE, lneN
         if (all(crrNmV == 0)) {
             warning(sprintf("SPSS-command no. %s: none of the variables is available: %s", lneNmb, crrCmd),
                     call. = FALSE)
-            return(c(hdrLne, "# None of the variables of this analysis is contained in the data set."))
+            return(rtnAnl(c(hdrLne, "# None of the variables of this analysis is contained in the data set.")))
         }
-        cnvRes <- switch(crrTyp$id,
-                         dsc = , exm = , frq = , grp = , mns = , kst = cnvDsc(crrSPS, crrVar, crrTyp$id),
-                         tti = , mwt = , ttp = , wcp = , tt1 = cnvTtt(crrSPS, crrVar, crrTyp$id, dtaFrm),
-                         onw = , uni = , grm = cnvAnv(crrSPS, crrVar, crrTyp$id, crrNmV),
-                         cor = , ncr = , scp = , reg = cnvCor(crrSPS, crrVar, crrTyp$id, dtaFrm),
-                         crs = cnvCrs(crrSPS, crrVar),
-                         NULL)
+        cnvFnc <- function(inpVar = list()) {
+            switch(crrTyp$id,
+                   dsc = , exm = , frq = , grp = , mns = , kst = cnvDsc(crrSPS, inpVar, crrTyp$id),
+                   tti = , mwt = , ttp = , wcp = , tt1 = cnvTtt(crrSPS, inpVar, crrTyp$id, dtaFrm),
+                   onw = , uni = , grm = cnvAnv(crrSPS, inpVar, crrTyp$id, crrNmV),
+                   cor = , ncr = , scp = , reg = cnvCor(crrSPS, inpVar, crrTyp$id, dtaFrm),
+                   crs = cnvCrs(crrSPS, inpVar))
+        }
+        # the converters can issue warnings: they are collected, so that they are only issued once (see below)
+        cnvRun <- function(inpVar = list()) {
+            wrnLst <- character(0)
+            cnvOut <- withCallingHandlers(cnvFnc(inpVar), warning = function(w) {
+                wrnLst <<- c(wrnLst, conditionMessage(w))
+                invokeRestart("muffleWarning")
+            })
+            list(res = cnvOut, wrn = wrnLst)
+        }
+        cnvOut <- cnvRun(crrVar)
+        cnvRes <- cnvOut$res
+        wrnLst <- cnvOut$wrn
+
+        # the data: either the original variables or - if cases are selected (FILTER, N OF CASES, SAMPLE, SPLIT FILE)
+        # and / or the groups are selected (e.g., T-TEST GROUPS=g(1 2)) - the variables filtered using FILTER (jamovi
+        # has no equivalent of subset): the dependent variables (and for the selection of groups also the other ones)
+        # are replaced by the filtered variables, and the converter is run again
+        if (!is.null(cnvRes) && crrMsV < 2 && (length(selLst) > 0 || nzchar(cnvRes$flt))) {
+            selCmp <- c(selLst, if (nzchar(cnvRes$flt)) list(list(tag = "G", cnd = cnvRes$flt)))
+            mapCat <- if (nzchar(cnvRes$flt)) 1:3 else c(1, if (crrTyp$id %in% c("ttp", "wcp", "cor", "ncr", "scp")) 3)
+            newVar <- crrVar
+            newCmt <- character(0)
+            for (k in mapCat) {
+                if (length(crrVar[[k]]) == 0) next
+                selRes <- addSel(dtaFrm, crrVar[[k]], selCmp, crrCmd)
+                if (is.null(selRes)) {
+                    newVar <- NULL
+                    break
+                }
+                dtaFrm <- selRes$dta
+                newVar[[k]] <- selRes$nme
+                newCmt <- c(newCmt, selRes$cmt)
+            }
+            newOut <- if (is.null(newVar)) NULL else cnvRun(newVar)
+            if (is.null(newOut) || is.null(newOut$res)) {
+                warning(sprintf(paste("SPSS-command no. %s: the selection of cases could not be applied, the analysis",
+                                      "is NOT filtered."), lneNmb), call. = FALSE)
+                selCmt <- "# The selection of cases (see above) could not be applied: the analysis is NOT filtered."
+            } else {
+                crrVar <- newVar
+                cnvRes <- newOut$res
+                wrnLst <- unique(c(wrnLst, newOut$wrn))
+                selCmt <- newCmt
+            }
+        }
+        for (crrWrn in wrnLst) warning(crrWrn, call. = FALSE)
         if (is.null(cnvRes)) {
             crrTyp <- list(id = "ukn", fnc = "", msg = "combination of variables / options")
         } else {
@@ -858,21 +1360,17 @@ cnvAnl <- function(crrCmd = "", dtaFrm = NULL, fltAnl = "", runMsV = FALSE, lneN
     }
     if (crrTyp$id == "ukn") {
         warning(sprintf("SPSS-command no. %s is not (yet) converted: %s", lneNmb, crrCmd), call. = FALSE)
-        return(c(hdrLne, "# This SPSS-command is not (yet) converted.",
+        return(rtnAnl(c(hdrLne, "# This SPSS-command is not (yet) converted.",
                  if (nzchar(crrTyp$fnc)) paste("# jamovi: the analysis is available as", crrTyp$fnc),
-                 if (nzchar(crrTyp$msg)) paste("#", crrTyp$msg)))
+                 if (nzchar(crrTyp$msg)) paste("#", crrTyp$msg))))
     }
 
-    # the data: either all cases or the cases selected by FILTER and (for the comparison of groups) the groups
-    fltAll <- c(fltAnl, cnvRes$flt)
-    fltAll <- paste(fltAll[nzchar(fltAll)], collapse = " & ")
-    if (nzchar(fltAll) && crrMsV < 2) vldFlt(fltAll, dtaFrm, crrCmd)
-    crrArg <- c(list(data = rawTxt(ifelse(nzchar(fltAll), sprintf("subset(data, %s)", fltAll), "data"))),
-                clnArg(cnvRes$arg, cnvRes$fnc))
+    crrArg <- c(list(data = rawTxt("data")), rmvDfl(cnvRes$arg, cnvRes$fnc))
     crrJMV <- paste0(cnvRes$fnc, "(", paste(names(crrArg), "=", vapply(crrArg, dpsVal, character(1)), collapse = ", "),
                      ")")
+    cmtLne <- getCmt(crrMsV, crrSPS, cnvRes$cmt)
 
-    c(hdrLne, getCmt(crrMsV, crrSPS, cnvRes$cmt), paste0(if (crrMsV > 1) "# ", crrJMV))
+    rtnAnl(c(hdrLne, cmtLne, selCmt, paste0(if (crrMsV > 1) "# ", crrJMV)), length(hdrLne) + length(cmtLne))
 }
 
 # splits a command into the command and its subcommands: "/" outside of quotation marks (the "." is removed)
@@ -1050,8 +1548,8 @@ cnvTtt <- function(crrSPS = character(0), crrVar = list(), crrTyp = "", dtaFrm =
         # the groups that are compared (SPSS: two values; one value is a cut point that is not available in jmv)
         grpVlu <- grpVal(grep(ifelse(crrTyp == "tti", "GROUPS\\s*=", "M-W"), crrSPS, value = TRUE)[1])
         if (length(grpVlu) >= 2) {
-            crrFlt <- sprintf("%s %%in%% c(%s)", fmtNme(grpVar),
-                              paste(fmtVlu(dtaFrm[[grpVar]], grpVlu), collapse = ", "))
+            # the condition is in jamovi-syntax (it is used for FILTER, see addSel)
+            crrFlt <- paste(sprintf("%s == %s", fmtNme(grpVar), fmtVlu(dtaFrm[, grpVar], grpVlu)), collapse = " or ")
         } else {
             warning("The groups are defined with a cut point which is not available in jmv, all cases are used.",
                     call. = FALSE)
@@ -1121,19 +1619,6 @@ fmtVlu <- function(crrCol = NULL, crrVlu = character(0)) {
     }
 
     paste0("\"", crrVlu, "\"")
-}
-
-# checks that the condition for selecting cases can be evaluated and selects cases
-vldFlt <- function(fltCnd = "", dtaFrm = NULL, crrCmd = "") {
-    fltRes <- tryCatch(eval(parse(text = fltCnd), dtaFrm, baseenv()), error = function(e) NULL)
-    if (is.null(fltRes)) {
-        warning(sprintf("The condition for selecting cases (%s) could not be evaluated (%s).", fltCnd, crrCmd),
-                call. = FALSE)
-    } else if (!any(fltRes %in% TRUE)) {
-        warning(sprintf("The condition for selecting cases (%s) selects no cases (%s).", fltCnd, crrCmd), call. = FALSE)
-    }
-
-    invisible(NULL)
 }
 
 # ANOVAs: ONEWAY and UNIANOVA / GLM (one dependent variable) with one factor (jmv::anovaOneW), several factors
@@ -1272,9 +1757,9 @@ cnvCrs <- function(crrSPS = character(0), crrVar = list()) {
 # Extraction of the variables from a command
 # ======================================================================================================================
 
-# extracts the variables from the (split) command and returns a list with three elements: [[1]] dependent variables (or
-# variables that are not split into groups), [[2]] independent variables: factors / categorical (after BY), and
-# [[3]] independent variables: numeric / continuous (after WITH). Variables that are not contained in the data are
+# extracts the variables from the (split) command and returns a list with three elements: [1] dependent variables (or
+# variables that are not split into groups), [2] independent variables: factors / categorical (after BY), and
+# [3] independent variables: numeric / continuous (after WITH). Variables that are not contained in the data are
 # preceded by "#", and the keywords ALL and TO are replaced by the variables.
 getVar <- function(crrSPS = character(0), dtaFrm = NULL) {
     crrVar <- character(0)
@@ -1286,7 +1771,7 @@ getVar <- function(crrSPS = character(0), dtaFrm = NULL) {
         idvVar <- unique(strSpl(gsub("[()]", " ", sub("^METHOD\\s*=\\s*[A-Z]+", "", mthLne)), "\\s+|,"))
         isFct  <- vapply(idvVar, function(x) {
             mtcVar <- match(tolower(x), tolower(dtaNme))
-            !is.na(mtcVar) && !is.numeric(dtaFrm[[mtcVar]])
+            !is.na(mtcVar) && !is.numeric(dtaFrm[, mtcVar])
         }, logical(1))
         crrVar <- c(getLst(crrSPS, c("^DEPENDENT", "=")), if (any(isFct)) c("BY", idvVar[isFct]),
                     if (!all(isFct)) c("WITH", idvVar[!isFct]))
@@ -1457,7 +1942,7 @@ getRfL <- function(facVar = character(0), dtaFrm = NULL) {
     facVar <- facVar[facVar %in% names(dtaFrm)]
     if (length(facVar) == 0) return(NULL)
 
-    lapply(facVar, function(x) list(var = x, ref = names(which.max(table(dtaFrm[[x]])))))
+    lapply(facVar, function(x) list(var = x, ref = names(which.max(table(dtaFrm[, x])))))
 }
 
 # comments for the analysis (e.g., missing variables) and the comments from the converter
@@ -1521,7 +2006,7 @@ updArg <- function(crrArg = list(), addArg = list()) {
 }
 
 # removes the arguments that have the default value
-clnArg <- function(crrArg = list(), crrFnc = "") {
+rmvDfl <- function(crrArg = list(), crrFnc = "") {
     defArg <- getArg(crrFnc)
     for (argNme in intersect(names(defArg), names(crrArg))) {
         if (identical(crrArg[[argNme]], defArg[[argNme]])) crrArg[[argNme]] <- NULL
@@ -1734,4 +2219,839 @@ dpsVal <- function(inpVal = NULL) {
     vecTxt <- as.character(inpVal)
     if (is.character(inpVal)) vecTxt <- paste0("\"", gsub("([\"\\\\])", "\\\\\\1", inpVal), "\"")
     if (length(vecTxt) > 1) paste0("c(", paste(vecTxt, collapse = ", "), ")") else vecTxt
+}
+
+# ======================================================================================================================
+# AGGREGATE: converted using aggregate_omv (calculating the aggregations) and arrange_cols_omv (removing the columns
+# that are not required)
+# ======================================================================================================================
+
+# the SPSS-functions of AGGREGATE that can be converted, and the suffix that aggregate_omv appends to the variable
+# (N and NU: number of valid cases / of cases, NMISS and NUMISS: number of missing values)
+aggFnc <- c(N = "N", NU = "N", NMISS = "Mss", NUMISS = "Mss", MEAN = "Mn", MEDIAN = "Mdn", SUM = "Sum", SD = "SD",
+            MIN = "Min", MAX = "Max")
+# the arguments of aggregate_omv for these suffixes
+aggClc <- c(N = "clcN", Mss = "clcMss", Mn = "clcMn", Mdn = "clcMdn", Sum = "clcSum", SD = "clcSD", Min = "clcMin",
+            Max = "clcMax")
+
+# the mode of an AGGREGATE-command: "REPLACE" (the aggregated data replace the active data set; SPSS: default),
+# "ADDVARIABLES" (the aggregated variables are added to the active data set), or "FILE" (the aggregated data are written
+# to a file or another data set: not converted)
+aggMde <- function(crrCmd = "") {
+    ptnOut <- "^.*?\\bOUTFILE\\s*=\\s*(\\*|'[^']*'|\"[^\"]*\"|[^\\s/]+).*$"
+    outFle <- if (grepl(ptnOut, crrCmd, ignore.case = TRUE, perl = TRUE)) {
+        sub(ptnOut, "\\1", crrCmd, ignore.case = TRUE, perl = TRUE)
+    } else {
+        "*"
+    }
+    if (outFle != "*") return("FILE")
+
+    if (grepl("\\bMODE\\s*=\\s*ADDVARIABLES", crrCmd, ignore.case = TRUE)) "ADDVARIABLES" else "REPLACE"
+}
+
+# parses an AGGREGATE-command: returns a list with the break variables (brk) and whether they are sorted in descending
+# order (dsc), a data frame (def) with the aggregated variables (tgt: name of the new variable; lbl: label; fnc: SPSS-
+# function; src: source variable; sfx: suffix that aggregate_omv appends to the source variable) that can be converted,
+# and comments (cmt); NULL if nothing can be converted (the reasons are issued as warnings)
+aggPrs <- function(crrCmd = "", allVar = character(0)) {
+    crrSub <- spSub(sub("\\.\\s*$", "", trimws(crrCmd)))
+    crrSub[1] <- trimws(sub("^AGGREGATE\\s*", "", crrSub[1]))
+    crrSub <- crrSub[nzchar(crrSub)]
+    brkVar <- character(0)
+    brkDsc <- logical(0)
+    aggDef <- data.frame(tgt = character(0), lbl = character(0), fnc = character(0), src = character(0),
+                         sfx = character(0), stringsAsFactors = FALSE)
+    crrCmt <- character(0)
+    ptnFnc <- "([A-Za-z]+)(\\.\\d*)?\\s*(?:\\(([^)]*)\\))?"
+    ptnTgt <- "([^\\s'\"]+)(?:\\s*(['\"])(.*?)\\2)?"
+    for (crrDef in crrSub) {
+        if (grepl("^(OUTFILE|MODE|OVERWRITE)\\s*=|^(PRESORTED|DOCUMENT)", crrDef, ignore.case = TRUE)) {
+            next
+        } else if (grepl("^MISSING\\s*=", crrDef, ignore.case = TRUE)) {
+            crrCmt <- c(crrCmt, paste("MISSING=COLUMNWISE: SPSS treats a case as missing for all aggregations if it is",
+                                      "missing for one of the variables; aggregate_omv aggregates each variable using",
+                                      "its valid values (the results may differ from SPSS)."))
+        } else if (grepl("^BREAK(\\s|=|$)", crrDef, ignore.case = TRUE)) {
+            brkTkn <- strSpl(gsub("\\(", " (", sub("^BREAK\\s*=?\\s*", "", crrDef, ignore.case = TRUE)), "\\s+")
+            crrGrp <- character(0)
+            for (crrTkn in brkTkn) {
+                if (grepl("^\\([AaDd]\\)$", crrTkn)) {
+                    brkFix <- fixVar(crrGrp, crrCmd, allVar)
+                    brkVar <- c(brkVar, brkFix)
+                    brkDsc <- c(brkDsc, rep(grepl("^\\([Dd]\\)$", crrTkn), length(brkFix)))
+                    crrGrp <- character(0)
+                } else {
+                    crrGrp <- c(crrGrp, crrTkn)
+                }
+            }
+            if (length(crrGrp) > 0) {
+                brkFix <- fixVar(crrGrp, crrCmd, allVar)
+                brkVar <- c(brkVar, brkFix)
+                brkDsc <- c(brkDsc, rep(FALSE, length(brkFix)))
+            }
+        } else if (grepl("=", crrDef, fixed = TRUE)) {
+            # aggregated variables: target1 'label1' target2 ... = FUNCTION1(var1 var2) FUNCTION2(var3) ...
+            eqlPos <- regexpr("\001", qtdMap(crrDef, function(x) gsub("=", "\001", x, fixed = TRUE)), fixed = TRUE)
+            lhsStr <- trimws(substr(crrDef, 1, eqlPos - 1))
+            rhsStr <- trimws(substring(crrDef, eqlPos + 1))
+            tgtMtc <- regmatches(lhsStr, gregexpr(ptnTgt, lhsStr, perl = TRUE))[[1]]
+            tgtNme <- sub(ptnTgt, "\\1", tgtMtc, perl = TRUE)
+            tgtLbl <- sub(ptnTgt, "\\3", tgtMtc, perl = TRUE)
+            fncMtc <- regmatches(rhsStr, gregexpr(ptnFnc, rhsStr, perl = TRUE))[[1]]
+            prsFnc <- data.frame(fnc = character(0), src = character(0), stringsAsFactors = FALSE)
+            for (crrMtc in fncMtc) {
+                crrFnc <- toupper(sub(ptnFnc, "\\1", crrMtc, perl = TRUE))
+                crrArg <- strSpl(sub(ptnFnc, "\\3", crrMtc, perl = TRUE), "[\\s,]+")
+                if (!(crrFnc %in% names(aggFnc))) {
+                    # (the arguments of these functions can't be assigned to targets; 1 target is assumed)
+                    prsFnc <- rbind(prsFnc, data.frame(fnc = crrFnc, src = NA_character_, stringsAsFactors = FALSE))
+                } else if (length(crrArg) == 0 && crrFnc %in% c("N", "NU")) {
+                    # number of cases in the group (without argument): a variable with the value 1 is used
+                    prsFnc <- rbind(prsFnc, data.frame(fnc = crrFnc, src = "jmvCse", stringsAsFactors = FALSE))
+                } else {
+                    prsFnc <- rbind(prsFnc, data.frame(fnc = crrFnc, src = fixVar(crrArg, crrCmd, allVar),
+                                                       stringsAsFactors = FALSE))
+                }
+            }
+            if (length(tgtNme) != nrow(prsFnc)) {
+                warning(sprintf(paste("AGGREGATE: the number of new variables (%d) differs from the number of",
+                                      "aggregations (%d) in \"%s\": not converted."),
+                                length(tgtNme), nrow(prsFnc), crrDef), call. = FALSE)
+                next
+            }
+            for (j in seq_along(tgtNme)) {
+                if (is.na(prsFnc$src[j]) || grepl("^#", prsFnc$src[j])) {
+                    warning(sprintf("AGGREGATE: %s (new variable: %s) is not converted (%s).", prsFnc$fnc[j],
+                                    tgtNme[j], "not supported or variable missing"), call. = FALSE)
+                    crrCmt <- c(crrCmt, sprintf("%s = %s: not converted (not supported or variable missing).",
+                                                tgtNme[j], prsFnc$fnc[j]))
+                    next
+                }
+                aggDef <- rbind(aggDef, data.frame(tgt = tgtNme[j], lbl = tgtLbl[j], fnc = prsFnc$fnc[j],
+                                                   src = prsFnc$src[j], sfx = aggFnc[[prsFnc$fnc[j]]],
+                                                   stringsAsFactors = FALSE))
+            }
+        }
+    }
+    if (any(grepl("^#", brkVar))) {
+        warning("AGGREGATE: break variable(s) not found: not converted.", call. = FALSE)
+        return(NULL)
+    }
+    if (nrow(aggDef) == 0) {
+        warning(sprintf("AGGREGATE: none of the aggregations can be converted: %s", crrCmd), call. = FALSE)
+        return(NULL)
+    }
+
+    list(brk = brkVar, dsc = brkDsc, def = aggDef, cmt = crrCmt)
+}
+
+# converts an AGGREGATE-command (SPSS) into an aggregation of the data set using aggregate_omv. For this, it is
+# determined which aggregations (mean, median, etc.) are required; they are calculated for all variables that are
+# aggregated, and the columns that are not required are removed using arrange_cols_omv. Depending on the mode (see
+# aggMde), the aggregated data are the new data set (MODE=REPLACE: the break variables followed by the new variables,
+# sorted by the break variables), or the new variables are added to the data set (MODE=ADDVARIABLES). The function
+# returns a list with the new data set (dta) and comments (cmt), or NULL if the command can't be converted (as warning)
+aggSPS <- function(dtaFrm = NULL, crrCmd = "") {
+    # "$" in names is replaced (see sps2jmv)
+    names(dtaFrm) <- gsub("$", "_", names(dtaFrm), fixed = TRUE)
+    crrCmd <- qtdMap(crrCmd, function(y) gsub("([A-Za-z0-9_.@])\\$", "\\1_", y))
+    crrMde <- aggMde(crrCmd)
+    if (crrMde == "FILE") {
+        warning("AGGREGATE writes the aggregated data to another file / data set: not converted.", call. = FALSE)
+        return(NULL)
+    }
+    aggPrm <- aggPrs(crrCmd, names(dtaFrm))
+    if (is.null(aggPrm)) return(NULL)
+    aggDef <- aggPrm$def
+    brkVar <- aggPrm$brk
+    orgFrm <- dtaFrm
+    # a variable with the value 1 (to count cases) and a break variable with the value 1 (if there is none, i.e., the
+    # aggregation is carried out over all cases) are added to the data
+    if ("jmvCse" %in% aggDef$src) dtaFrm[, "jmvCse"] <- rep(1L, nrow(dtaFrm))
+    grpVar <- brkVar
+    if (length(grpVar) == 0) {
+        dtaFrm[, "jmvBrk"] <- rep(1L, nrow(dtaFrm))
+        grpVar <- "jmvBrk"
+    }
+    # [1] aggregate_omv calculates each of the aggregations for each of the variables
+    clcUse <- names(aggClc) %in% aggDef$sfx
+    aggFrm <- do.call(aggregate_omv, c(list(dtaInp = dtaFrm, varAgg = unique(aggDef$src), grpAgg = grpVar, drpNA = TRUE,
+                                            varAdj = TRUE), as.list(stats::setNames(clcUse, aggClc))))
+    # [2] the columns with the results that are required are copied to the names of the new variables (the label is
+    # the description; copying before assigning, as the name of a new variable may be one of the other columns)
+    clmReq <- lapply(sprintf("%s_%s", aggDef$src, aggDef$sfx), function(x) aggFrm[, x])
+    for (j in seq_len(nrow(aggDef))) {
+        aggFrm[, aggDef$tgt[j]] <- clmReq[[j]]
+        if (nzchar(aggDef$lbl[j])) attr(aggFrm[, aggDef$tgt[j]], "jmv-desc") <- aggDef$lbl[j]
+    }
+    # [3] all other columns are removed using arrange_cols_omv (see selCol)
+    aggFrm <- selCol(aggFrm, c(brkVar, unique(aggDef$tgt)))
+    # the attributes of the break variables (e.g., the codes of the levels) are retained, and the data are sorted
+    for (crrBrk in brkVar) {
+        orgAtt <- attributes(orgFrm[, crrBrk])
+        for (crrAtt in setdiff(names(orgAtt), c("levels", "class", "names", "dim", "dimnames"))) {
+            if (is.null(attr(aggFrm[, crrBrk], crrAtt))) attr(aggFrm[, crrBrk], crrAtt) <- orgAtt[[crrAtt]]
+        }
+    }
+    if (length(brkVar) > 0) aggFrm <- sort_omv(dtaInp = aggFrm, varSrt = paste0(ifelse(aggPrm$dsc, "-", ""), brkVar))
+
+    # [4] MODE=ADDVARIABLES: the new variables are added to the data set (the values are repeated for each case)
+    if (crrMde == "ADDVARIABLES") {
+        mkKey <- function(inpFrm) {
+            if (length(brkVar) == 0) return(rep("", nrow(inpFrm)))
+            do.call(paste, c(unname(lapply(inpFrm[brkVar], as.character)), sep = "\r"))
+        }
+        keyIdx <- match(mkKey(orgFrm), mkKey(aggFrm))
+        for (crrTgt in unique(aggDef$tgt)) {
+            newCol <- aggFrm[, crrTgt][keyIdx]
+            attr(newCol, "jmv-desc") <- attr(aggFrm[, crrTgt], "jmv-desc")
+            orgFrm[, crrTgt] <- newCol
+        }
+        aggFrm <- orgFrm
+    }
+
+    crrCmt <- c(sprintf("# AGGREGATE (MODE=%s; aggregate_omv and arrange_cols_omv): %s", crrMde,
+                        if (length(brkVar) == 0) "all cases" else paste("break variable(s):", paste0(brkVar, ifelse(
+                            aggPrm$dsc, " (D)", ""), collapse = ", "))),
+                sprintf("#   %s = %s(%s)", aggDef$tgt, aggDef$fnc, ifelse(aggDef$src == "jmvCse", "", aggDef$src)),
+                if (length(aggPrm$cmt) > 0) paste("# ", aggPrm$cmt))
+    if (length(brkVar) > 0 && anyNA(orgFrm[brkVar])) {
+        crrCmt <- c(crrCmt, paste("# Cases with a missing value in a break variable are excluded (SPSS treats missing",
+                                  "values as a separate group)."))
+    }
+
+    list(dta = aggFrm, cmt = crrCmt)
+}
+
+# splits the commands of a data set at the commands that replace the data set (AGGREGATE with MODE=REPLACE, MATCH FILES,
+# ADD FILES, CASESTOVARS, and VARSTOCASES): the commands that
+# follow use the aggregated data; returns a list with an entry for each of the data sets, containing the command that
+# aggregates the preceding data set (cmd; NULL for the first data set) and the commands (stm)
+splAgg <- function(crrSPS = character(0)) {
+    isAgg <- vapply(crrSPS, function(x) {
+        cmdKnd(x) == "rpl" || (cmdKnd(x) == "agg" && aggMde(x) == "REPLACE")
+    }, logical(1), USE.NAMES = FALSE)
+    segLst <- list(list(cmd = NULL, stm = character(0)))
+    for (i in seq_along(crrSPS)) {
+        if (isAgg[i]) {
+            segLst <- c(segLst, list(list(cmd = crrSPS[i], stm = character(0))))
+        } else {
+            segLst[[length(segLst)]]$stm <- c(segLst[[length(segLst)]]$stm, crrSPS[i])
+        }
+    }
+
+    segLst
+}
+
+# ======================================================================================================================
+# Commands that modify the variables (columns) of the data set: VARIABLE LABELS (label_vars_omv), VARIABLE LEVEL (the
+# type of the column determines the measure type in jamovi), RENAME VARIABLES, SORT VARIABLES and DELETE VARIABLES
+# (arrange_cols_omv); selecting variables is always done using arrange_cols_omv (otherwise, the attributes of the data
+# set and of the columns would be lost)
+# ======================================================================================================================
+
+# selects the variables varSel (in this order) using arrange_cols_omv, which keeps the attributes of the data set and
+# the columns (the warning that variables are dropped is not wanted)
+selCol <- function(dtaFrm = NULL, varSel = character(0)) {
+    varSel <- unique(varSel[varSel %in% names(dtaFrm)])
+    if (length(varSel) == 0) return(dtaFrm)
+    if (length(varSel) == 1) {
+        # arrange_cols_omv would return a vector if only one column is selected
+        attLst <- bckAtt(dtaFrm)
+        dtaFrm <- dtaFrm[, varSel, drop = FALSE]
+        return(rstAtt(dtaFrm, attLst))
+    }
+
+    withCallingHandlers(arrange_cols_omv(dtaInp = dtaFrm, varOrd = varSel),
+                        warning = function(w) {
+                            if (grepl("not contained in varOrd", conditionMessage(w), fixed = TRUE)) {
+                                invokeRestart("muffleWarning")
+                            }
+                        })
+}
+
+# selects the rows (keepRow: logical or positions) keeping the attributes of the data set and the columns
+selRow <- function(dtaFrm = NULL, keepRow = TRUE) {
+    attLst <- bckAtt(dtaFrm)
+    dtaFrm <- dtaFrm[keepRow, , drop = FALSE]
+    rownames(dtaFrm) <- NULL
+
+    rstAtt(dtaFrm, attLst)
+}
+
+# evaluates the function fncExp and collects the warnings and errors (that are not issued) in msg; in case of an error,
+# the result is rstVal
+cptMsg <- function(fncExp = NULL, rstVal = NULL) {
+    msgLst <- character(0)
+    rtnVal <- withCallingHandlers(
+        tryCatch(fncExp(), error = function(e) {
+            msgLst <<- c(msgLst, conditionMessage(e))
+            rstVal
+        }),
+        warning = function(w) {
+            msgLst <<- c(msgLst, conditionMessage(w))
+            invokeRestart("muffleWarning")
+        })
+
+    list(val = rtnVal, msg = msgLst)
+}
+
+# the argument of a subcommand (e.g., "ID" in "ID=id1 id2"), NULL if the subcommand does not exist
+subArg <- function(crrSub = character(0), subKwd = "") {
+    selSub <- grep(paste0("^", subKwd, "(\\s|=|$)"), crrSub, ignore.case = TRUE)
+    if (length(selSub) == 0) return(NULL)
+
+    trimws(sub(paste0("^", subKwd, "\\s*=?\\s*"), "", crrSub[selSub[1]], ignore.case = TRUE))
+}
+
+# the variables (TO and ALL are resolved) that are the argument of a subcommand; NULL if the subcommand does not exist
+varArg <- function(crrSub = character(0), subKwd = "", crrCmd = "", allVar = character(0)) {
+    crrArg <- subArg(crrSub, subKwd)
+    if (is.null(crrArg)) return(NULL)
+
+    fixVar(strSpl(crrArg, "\\s+"), crrCmd, allVar)
+}
+
+# "$" in names is replaced (see sps2jmv)
+fixDlr <- function(crrCmd = "") qtdMap(crrCmd, function(y) gsub("([A-Za-z0-9_.@])\\$", "\\1_", y))
+
+# VARIABLE LABELS (the labels are assigned using label_vars_omv)
+lblVrs <- function(dtaFrm = NULL, crrCmd = "") {
+    crrSub <- spSub(crrCmd)
+    crrSub[1] <- sub("^VARIABLE LABELS\\s*", "", crrSub[1])
+    ptnLbl <- "([^\\s'\"/]+)\\s*(['\"])(.*?)\\2"
+    lblNme <- character(0)
+    lblTxt <- character(0)
+    for (crrLbl in crrSub[nzchar(crrSub)]) {
+        crrMtc <- regmatches(crrLbl, gregexpr(ptnLbl, crrLbl, perl = TRUE))[[1]]
+        lblNme <- c(lblNme, sub(ptnLbl, "\\1", crrMtc, perl = TRUE))
+        lblTxt <- c(lblTxt, sub(ptnLbl, "\\3", crrMtc, perl = TRUE))
+    }
+    lblNme <- vapply(lblNme, function(x) fixVar(x, crrCmd, names(dtaFrm)), character(1), USE.NAMES = FALSE)
+    fndVar <- !grepl("^#", lblNme)
+    if (!any(fndVar)) return(dtaFrm)
+
+    label_vars_omv(dtaInp = dtaFrm, varLbl = data.frame(varNme = lblNme[fndVar], varLbl = lblTxt[fndVar],
+                                                        stringsAsFactors = FALSE))
+}
+
+# the column with the type that corresponds to the measurement level given by VARIABLE LEVEL: SCALE - numeric
+# (Continuous in jamovi), NOMINAL - factor (Nominal), ORDINAL - ordered factor (Ordinal); the other
+# attributes of the column are retained; NULL if it can't be converted
+lvlCol <- function(crrCol = NULL, crrLvl = "SCALE") {
+    if (crrLvl == "SCALE") {
+        if (is.numeric(crrCol)) return(crrCol)
+        if (is.character(crrCol) && !numFnC(crrCol)) return(NULL)
+        crrCol <- cnvCol(crrCol, "numeric")
+        # the codes and the settings that only make sense for factors are removed
+        attr(crrCol, "values") <- NULL
+        attr(crrCol, "jmv-retain-unused") <- NULL
+        return(crrCol)
+    }
+    if (crrLvl == "ORDINAL") return(cnvCol(crrCol, "ordered"))
+    if (!is.factor(crrCol)) crrCol <- cnvCol(crrCol, "factor")
+    if (is.ordered(crrCol)) class(crrCol) <- "factor"
+
+    crrCol
+}
+
+# VARIABLE LEVEL
+lvlVrs <- function(dtaFrm = NULL, crrCmd = "") {
+    crrPrm <- sub("^VARIABLE LEVEL\\s*", "", sub("\\.$", "", crrCmd))
+    ptnLvl <- "([^()/]+)\\(\\s*(SCALE|ORDINAL|NOMINAL)\\s*\\)"
+    lvlMtc <- regmatches(crrPrm, gregexpr(ptnLvl, crrPrm, perl = TRUE, ignore.case = TRUE))[[1]]
+    for (crrMtc in lvlMtc) {
+        crrLvl <- toupper(sub(ptnLvl, "\\2", crrMtc, perl = TRUE, ignore.case = TRUE))
+        crrVar <- fixVar(strSpl(sub(ptnLvl, "\\1", crrMtc, perl = TRUE, ignore.case = TRUE), "\\s+"), crrCmd,
+                         names(dtaFrm))
+        for (selVar in crrVar[!grepl("^#", crrVar)]) {
+            newCol <- lvlCol(dtaFrm[, selVar], crrLvl)
+            if (is.null(newCol)) {
+                warning(sprintf("VARIABLE LEVEL: %s can't be converted to SCALE (it contains non-numeric values).",
+                                selVar), call. = FALSE)
+            } else {
+                dtaFrm[, selVar] <- newCol
+            }
+        }
+    }
+
+    dtaFrm
+}
+
+# the names (old) and the new names (new) in the groups in parentheses, e.g., (a = b) (c d = e f); NULL if they can't be
+# converted (as warning)
+rnmPrs <- function(crrTxt = "", crrCmd = "", allVar = character(0)) {
+    grpMtc <- regmatches(crrTxt, gregexpr("\\([^()]*\\)", crrTxt))[[1]]
+    oldAll <- character(0)
+    newAll <- character(0)
+    for (crrGrp in grpMtc) {
+        crrSpl <- strsplit(gsub("^\\(|\\)$", "", crrGrp), "=", fixed = TRUE)[[1]]
+        oldNme <- if (length(crrSpl) == 2) fixVar(strSpl(crrSpl[1], "\\s+"), crrCmd, allVar) else character(0)
+        newNme <- if (length(crrSpl) == 2) strSpl(crrSpl[2], "\\s+") else character(0)
+        if (length(oldNme) == 0 || length(oldNme) != length(newNme) || any(grepl("^#", oldNme))) {
+            warning(sprintf("RENAME: \"%s\" can't be converted (variables not found or different numbers of names).",
+                            crrGrp), call. = FALSE)
+            return(NULL)
+        }
+        oldAll <- c(oldAll, oldNme)
+        newAll <- c(newAll, newNme)
+    }
+    finNme <- replace(allVar, match(oldAll, allVar), newAll)
+    if (length(oldAll) == 0 || anyDuplicated(tolower(finNme)) > 0 || anyDuplicated(oldAll) > 0) {
+        warning(sprintf("RENAME: the new names are not unique or no variables are renamed: %s", crrCmd), call. = FALSE)
+        return(NULL)
+    }
+
+    list(old = oldAll, new = newAll)
+}
+
+# replaces the (variable) names in a text (the formula of a Computed variable, an SPSS-command); the text in quotation
+# marks is not changed
+rplTkn <- function(crrTxt = "", oldNme = character(0), newNme = character(0)) {
+    if (length(crrTxt) != 1 || is.na(crrTxt) || !nzchar(crrTxt) || length(oldNme) == 0) return(crrTxt)
+
+    qtdMap(crrTxt, function(x) {
+        tknPos <- gregexpr("[A-Za-z_@#][A-Za-z0-9_.@#]*", x, perl = TRUE)
+        tknMtc <- regmatches(x, tknPos)[[1]]
+        if (length(tknMtc) == 0) return(x)
+        # dots at the end of a token (the end of the command) are retained
+        bseMtc <- sub("\\.+$", "", tknMtc)
+        mtcIdx <- match(toupper(bseMtc), toupper(oldNme))
+        tknMtc[!is.na(mtcIdx)] <- paste0(newNme[mtcIdx[!is.na(mtcIdx)]],
+                                         substring(tknMtc, nchar(bseMtc) + 1)[!is.na(mtcIdx)])
+        regmatches(x, tknPos) <- list(tknMtc)
+
+        x
+    })
+}
+
+# applies the renaming (RENAME VARIABLES) that follows the command at position crrPos to a text (mapRnm) or to names
+# (mapNme); rnmLst: a list with the position (idx), the old, and the new names for each of the RENAME VARIABLES
+mapRnm <- function(crrTxt = "", rnmLst = list(), crrPos = 0) {
+    for (crrRnm in rnmLst) if (crrRnm$idx > crrPos) crrTxt <- rplTkn(crrTxt, crrRnm$old, crrRnm$new)
+
+    crrTxt
+}
+mapNme <- function(crrNme = character(0), rnmLst = list(), crrPos = 0) {
+    for (crrRnm in rnmLst) {
+        if (crrRnm$idx <= crrPos) next
+        mtcIdx <- match(crrNme, crrRnm$old)
+        crrNme[!is.na(mtcIdx)] <- crrRnm$new[mtcIdx[!is.na(mtcIdx)]]
+    }
+
+    crrNme
+}
+
+# renames the columns (the formulas of the Computed variables are adapted); this is the place where rename_vars_omv
+# (planned for jmvReadWrite) should be used
+rnmFrm <- function(dtaFrm = NULL, oldNme = character(0), newNme = character(0)) {
+    names(dtaFrm)[match(oldNme, names(dtaFrm))] <- newNme
+    for (crrNme in names(dtaFrm)) {
+        crrFml <- attr(dtaFrm[, crrNme], "formula")
+        if (is.character(crrFml) && length(crrFml) == 1) {
+            attr(dtaFrm[, crrNme], "formula") <- rplTkn(crrFml, oldNme, newNme)
+        }
+    }
+
+    dtaFrm
+}
+
+# SORT VARIABLES: the order of the variables according to NAME, LABEL, or MEASURE (ascending or descending); the
+# columns are arranged using arrange_cols_omv; NULL if it is not possible (as warning)
+srvVrs <- function(dtaFrm = NULL, crrCmd = "") {
+    crrPrm <- toupper(trimws(sub("\\.$", "", sub("^SORT VARIABLES\\s*(BY)?\\s*", "", crrCmd))))
+    srtKey <- trimws(sub("\\(.*$", "", crrPrm))
+    lblFnc <- function(x) if (is.null(attr(x, "jmv-desc"))) "" else tolower(as.character(attr(x, "jmv-desc")[1]))
+    mseFnc <- function(x) if (is.factor(x)) ifelse(is.ordered(x), "Ordinal", "Nominal") else "Scale"
+    srtVlu <- switch(srtKey, NAME = tolower(names(dtaFrm)), LABEL = vapply(dtaFrm, lblFnc, character(1)),
+                     MEASURE = vapply(dtaFrm, mseFnc, character(1)), NULL)
+    if (is.null(srtVlu)) {
+        warning(sprintf("SORT VARIABLES: only NAME, LABEL, and MEASURE are converted: %s", crrCmd), call. = FALSE)
+        return(NULL)
+    }
+    srtOrd <- order(unname(srtVlu), decreasing = grepl("\\(D\\)", crrPrm), method = "radix")
+
+    selCol(dtaFrm, names(dtaFrm)[srtOrd])
+}
+
+# GET FILE with KEEP, DROP, and RENAME: returns the data set (dta) and comments (cmt)
+getSel <- function(dtaFrm = NULL, getCmd = NA_character_) {
+    rtnLst <- list(dta = dtaFrm, cmt = character(0))
+    if (is.na(getCmd) || !grepl("/\\s*(KEEP|DROP|RENAME)\\b", getCmd, ignore.case = TRUE)) return(rtnLst)
+
+    names(dtaFrm) <- gsub("$", "_", names(dtaFrm), fixed = TRUE)
+    getCmd <- fixDlr(getCmd)
+    crrSub <- spSub(getCmd)
+    for (crrDef in crrSub[-1]) {
+        if        (grepl("^(KEEP|DROP)(\\s|=)", crrDef, ignore.case = TRUE)) {
+            crrKwd <- toupper(sub("^(KEEP|DROP).*$", "\\1", crrDef, ignore.case = TRUE))
+            selVar <- fixVar(strSpl(subArg(crrDef, crrKwd), "\\s+"), getCmd, names(dtaFrm))
+            selVar <- selVar[!grepl("^#", selVar)]
+            dtaFrm <- selCol(dtaFrm, if (crrKwd == "KEEP") selVar else setdiff(names(dtaFrm), selVar))
+        } else if (grepl("^RENAME(\\s|=|\\()", crrDef, ignore.case = TRUE)) {
+            rnmDef <- rnmPrs(crrDef, getCmd, names(dtaFrm))
+            if (!is.null(rnmDef)) dtaFrm <- rnmFrm(dtaFrm, rnmDef$old, rnmDef$new)
+        }
+    }
+
+    list(dta = dtaFrm, cmt = c("", paste0("# SPSS: ", getCmd),
+                               "# The variables were selected / renamed when reading the data."))
+}
+
+# ======================================================================================================================
+# Commands that replace the data set by a new one: MATCH FILES (merge_cols_omv), CASESTOVARS (long2wide_omv), and
+# VARSTOCASES (wide2long_omv); together with AGGREGATE (MODE=REPLACE), see splAgg and aggSPS
+# ======================================================================================================================
+
+# reads the files of the subcommands FILE and TABLE (FILE=* is the active data set, otherwise a file) of MATCH FILES /
+# ADD FILES and collects the subcommands that belong to them: BY (brk), IN, RENAME, DROP, and KEEP (before BY; they
+# apply to the file that precedes them; the variable names are adapted, IN is returned in inp); RENAME, DROP, and KEEP
+# after BY apply to the merged data and are returned in glb. Returns a list with the data frames (frm), the types (typ;
+# FILE or TABLE), the file names (nme), the indicator variables (inp), the BY-variables (brk), and glb; NULL if a file
+# can't be read (as warning)
+rdFles <- function(crrSub = character(0), crrCmd = "", cmdNme = "", dtaFrm = NULL, fleDir = "", usePkg = "foreign",
+                   ...) {
+    frmLst <- list()
+    typFle <- character(0)
+    nmeFle <- character(0)
+    inpVar <- character(0)
+    brkVar <- NULL
+    aftBrk <- FALSE
+    glbOps <- list()
+    for (crrDef in crrSub) {
+        if        (grepl("^(FILE|TABLE)\\s*=", crrDef, ignore.case = TRUE)) {
+            crrFle <- trimws(sub("^(FILE|TABLE)\\s*=\\s*", "", crrDef, ignore.case = TRUE))
+            if (crrFle == "*") {
+                crrFrm <- dtaFrm
+            } else if (grepl("^['\"]", crrFle)) {
+                fleFnd <- tryCatch(fndFle(unqStr(crrFle), fleDir), error = function(e) NULL)
+                if (is.null(fleFnd)) {
+                    warning(sprintf("%s: the file %s was not found: not converted.", cmdNme, crrFle), call. = FALSE)
+                    return(NULL)
+                }
+                crrFrm <- inp2DF(fleFnd, usePkg = usePkg, ...)
+                names(crrFrm) <- gsub("$", "_", names(crrFrm), fixed = TRUE)
+            } else {
+                warning(sprintf("%s: data sets (%s) are not supported (only files): not converted.", cmdNme, crrFle),
+                        call. = FALSE)
+                return(NULL)
+            }
+            frmLst <- c(frmLst, list(crrFrm))
+            typFle <- c(typFle, toupper(sub("^(FILE|TABLE).*$", "\\1", crrDef, ignore.case = TRUE)))
+            nmeFle <- c(nmeFle, crrFle)
+            inpVar <- c(inpVar, "")
+        } else if (grepl("^BY(\\s|=|$)", crrDef, ignore.case = TRUE)) {
+            aftBrk <- TRUE
+            brkVar <- strSpl(subArg(crrDef, "BY"), "\\s+")
+            brkVar <- fixVar(brkVar, crrCmd, names(frmLst[[1]]))
+        } else if (grepl("^(IN|RENAME|DROP|KEEP)(\\s|=|\\()", crrDef, ignore.case = TRUE) && !aftBrk &&
+                   length(frmLst) > 0) {
+            # applies to the last file
+            lstPos <- length(frmLst)
+            crrKwd <- toupper(sub("^(IN|RENAME|DROP|KEEP).*$", "\\1", crrDef, ignore.case = TRUE))
+            if        (crrKwd == "IN") {
+                inpVar[lstPos] <- subArg(crrDef, "IN")
+            } else if (crrKwd == "RENAME") {
+                rnmDef <- rnmPrs(crrDef, crrCmd, names(frmLst[[lstPos]]))
+                if (!is.null(rnmDef)) frmLst[[lstPos]] <- rnmFrm(frmLst[[lstPos]], rnmDef$old, rnmDef$new)
+            } else {
+                selVar <- fixVar(strSpl(subArg(crrDef, crrKwd), "\\s+"), crrCmd, names(frmLst[[lstPos]]))
+                selVar <- selVar[!grepl("^#", selVar)]
+                frmLst[[lstPos]] <- selCol(frmLst[[lstPos]], if (crrKwd == "KEEP") selVar else
+                                           setdiff(names(frmLst[[lstPos]]), selVar))
+            }
+        } else if (grepl("^(RENAME|DROP|KEEP)(\\s|=|\\()", crrDef, ignore.case = TRUE)) {
+            glbOps <- c(glbOps, crrDef)
+        }
+    }
+    list(frm = frmLst, typ = typFle, nme = nmeFle, inp = inpVar, brk = brkVar, glb = glbOps)
+}
+
+# KEEP, DROP, and RENAME of the merged data set (glbOps: the subcommands)
+apyGlb <- function(mrgFrm = NULL, glbOps = list(), crrCmd = "") {
+    for (crrDef in glbOps) {
+        crrKwd <- toupper(sub("^(RENAME|DROP|KEEP).*$", "\\1", crrDef, ignore.case = TRUE))
+        if (crrKwd == "RENAME") {
+            rnmDef <- rnmPrs(crrDef, crrCmd, names(mrgFrm))
+            if (!is.null(rnmDef)) mrgFrm <- rnmFrm(mrgFrm, rnmDef$old, rnmDef$new)
+        } else {
+            selVar <- fixVar(strSpl(subArg(crrDef, crrKwd), "\\s+"), crrCmd, names(mrgFrm))
+            selVar <- selVar[!grepl("^#", selVar)]
+            mrgFrm <- selCol(mrgFrm, if (crrKwd == "KEEP") selVar else setdiff(names(mrgFrm), selVar))
+        }
+    }
+
+    mrgFrm
+}
+
+# converts ADD FILES (the cases of the files are appended) using merge_rows_omv (all variables of all files are
+# retained; cases missing a variable get NA). With BY, the cases are sorted by the BY-variables (as in SPSS, the files
+# are interleaved); IN, KEEP, DROP, and RENAME are supported, FIRST, LAST, and MAP are ignored
+addSPS <- function(dtaFrm = NULL, crrCmd = "", fleDir = "", usePkg = "foreign", ...) {
+    crrSub <- spSub(crrCmd)
+    crrSub[1] <- trimws(sub("^ADD FILES\\s*", "", crrSub[1]))
+    crrSub <- crrSub[nzchar(crrSub)]
+    fleRes <- rdFles(crrSub, crrCmd, "ADD FILES", dtaFrm, fleDir, usePkg, ...)
+    if (is.null(fleRes)) return(NULL)
+    frmLst <- fleRes$frm
+    brkVar <- fleRes$brk
+    if (length(frmLst) < 2 || any(fleRes$typ != "FILE")) {
+        warning("ADD FILES: at least two files are required and TABLE is not allowed: not converted.", call. = FALSE)
+        return(NULL)
+    }
+    if (length(brkVar) > 0 && (any(grepl("^#", brkVar)) ||
+                               !all(vapply(frmLst, function(x) all(brkVar %in% names(x)), logical(1))))) {
+        warning("ADD FILES: the BY-variable(s) are not contained in all files: not converted.", call. = FALSE)
+        return(NULL)
+    }
+    for (ukwSub in c("FIRST", "LAST")) {
+        if (!is.null(subArg(crrSub, ukwSub))) warning(sprintf("ADD FILES: %s is ignored.", ukwSub), call. = FALSE)
+    }
+    inpVar <- fleRes$inp
+    for (j in which(nzchar(inpVar))) frmLst[[j]][[inpVar[j]]] <- rep(1L, nrow(frmLst[[j]]))
+    tmpFle <- vapply(frmLst, function(x) {
+        crrFle <- tempfile(fileext = ".rds")
+        saveRDS(x, crrFle)
+        crrFle
+    }, character(1))
+    on.exit(unlink(tmpFle), add = TRUE)
+    mrgFrm <- tryCatch(merge_rows_omv(dtaInp = tmpFle, typMrg = "all", varSrt = if (length(brkVar) > 0) brkVar),
+                       error = function(e) {
+                           warning(sprintf("ADD FILES: %s: not converted.", trimws(conditionMessage(e))), call. = FALSE)
+                           NULL
+                       })
+    if (is.null(mrgFrm)) return(NULL)
+    # the indicators (IN) are 0 for the cases that are not from the file
+    for (crrVar in inpVar[nzchar(inpVar)]) mrgFrm[, crrVar][is.na(mrgFrm[, crrVar])] <- 0L
+    mrgFrm <- apyGlb(mrgFrm, fleRes$glb, crrCmd)
+
+    srtTxt <- if (length(brkVar) > 0) paste("; sorted by", paste(brkVar, collapse = ", ")) else ""
+
+    list(dta = mrgFrm, cmt = sprintf("# ADD FILES (merge_rows_omv): %s%s", paste(fleRes$nme, collapse = ", "), srtTxt))
+}
+
+# converts MATCH FILES: the data (FILE=* is the active data set, otherwise a file) are merged by the variables
+# given with BY (without BY, the cases are matched by their position) using merge_cols_omv; TABLE leads to a "left"
+# merge (the cases of the first file are kept, the others serve as lookup tables), otherwise the merge is "outer".
+# As in SPSS, a variable that is contained in several files is taken from the first one. IN, KEEP, DROP, and RENAME are
+# supported
+# (RENAME, DROP, and KEEP before BY apply to the file that precedes them)
+mtcSPS <- function(dtaFrm = NULL, crrCmd = "", fleDir = "", usePkg = "foreign", ...) {
+    crrSub <- spSub(crrCmd)
+    crrSub[1] <- trimws(sub("^MATCH FILES\\s*", "", crrSub[1]))
+    crrSub <- crrSub[nzchar(crrSub)]
+    fleRes <- rdFles(crrSub, crrCmd, "MATCH FILES", dtaFrm, fleDir, usePkg, ...)
+    if (is.null(fleRes)) return(NULL)
+    frmLst <- fleRes$frm
+    typFle <- fleRes$typ
+    nmeFle <- fleRes$nme
+    inpVar <- fleRes$inp
+    brkVar <- fleRes$brk
+    glbOps <- fleRes$glb
+    if (length(frmLst) < 2 || typFle[1] != "FILE") {
+        warning("MATCH FILES: at least two files are required (the first one has to be a FILE): not converted.",
+                call. = FALSE)
+        return(NULL)
+    }
+    # the cases are matched by the position of the cases if there is no BY
+    if (length(brkVar) == 0) {
+        if (any(typFle == "TABLE")) {
+            warning("MATCH FILES: TABLE requires BY: not converted.", call. = FALSE)
+            return(NULL)
+        }
+        brkUse <- "jmvRow"
+        frmLst <- lapply(frmLst, function(x) {
+            x[[brkUse]] <- seq_len(nrow(x))
+            x
+        })
+    } else if (any(grepl("^#", brkVar)) || !all(vapply(frmLst, function(x) all(brkVar %in% names(x)), logical(1)))) {
+        warning("MATCH FILES: the BY-variable(s) are not contained in all files: not converted.", call. = FALSE)
+        return(NULL)
+    } else {
+        brkUse <- brkVar
+    }
+    # indicators (IN): 1 for the cases that come from the file
+    for (j in which(nzchar(inpVar))) frmLst[[j]][[inpVar[j]]] <- rep(1L, nrow(frmLst[[j]]))
+    # as in SPSS, variables that are contained in several files are taken from the first file
+    ordVar <- character(0)
+    dupMsg <- character(0)
+    for (j in seq_along(frmLst)) {
+        dupVar <- setdiff(intersect(names(frmLst[[j]]), ordVar), brkUse)
+        if (length(dupVar) > 0) {
+            dupMsg <- c(dupMsg, sprintf("# %s: %s is taken from the first file.", nmeFle[j],
+                                        paste(dupVar, collapse = ", ")))
+            frmLst[[j]] <- selCol(frmLst[[j]], setdiff(names(frmLst[[j]]), dupVar))
+        }
+        ordVar <- union(ordVar, names(frmLst[[j]]))
+    }
+    # the files are merged
+    tmpFle <- vapply(frmLst, function(x) {
+        crrFle <- tempfile(fileext = ".rds")
+        saveRDS(x, crrFle)
+        crrFle
+    }, character(1))
+    on.exit(unlink(tmpFle), add = TRUE)
+    typMrg <- if (any(typFle == "TABLE")) "left" else "outer"
+    mrgFrm <- merge_cols_omv(dtaInp = tmpFle, typMrg = typMrg, varBy = brkUse, varSrt = if (length(brkVar) > 0) brkVar)
+    # the order of the variables is the one in the files, the indicators are set to 0 for cases that are not in a file
+    mrgFrm <- selCol(mrgFrm, setdiff(ordVar, if (length(brkVar) == 0) brkUse))
+    for (crrVar in inpVar[nzchar(inpVar)]) mrgFrm[, crrVar][is.na(mrgFrm[, crrVar])] <- 0L
+    mrgFrm <- apyGlb(mrgFrm, glbOps, crrCmd)
+    crrCmt <- c(sprintf("# MATCH FILES (merge_cols_omv, %s): %s; %s", typMrg, paste(nmeFle, collapse = ", "),
+                        if (length(brkVar) > 0) paste("matched by", paste(brkVar, collapse = ", ")) else
+                            "matched by the position of the cases"), dupMsg)
+    if (any(typFle == "TABLE") && sum(typFle == "FILE") > 1) {
+        crrCmt <- c(crrCmt, "# NB: FILE and TABLE are mixed: all cases of the first file are kept (SPSS: all FILEs).")
+    }
+
+    list(dta = mrgFrm, cmt = crrCmt)
+}
+
+# converts CASESTOVARS using long2wide_omv: ID (one variable) - varID, INDEX - varTme, SEPARATOR - varSep (default:
+# "."), GROUPBY - varOrd (VARIABLE: the variables are grouped; INDEX: the steps of the index are grouped), FIXED -
+# varExc (with AUTOFIX, variables that are constant for each case are added), DROP; COUNT, VIND, and RENAME are
+# ignored (as warning)
+c2vSPS <- function(dtaFrm = NULL, crrCmd = "") {
+    crrSub <- spSub(crrCmd)
+    crrSub[1] <- trimws(sub("^CASESTOVARS\\s*", "", crrSub[1]))
+    crrSub <- crrSub[nzchar(crrSub)]
+    allVar <- names(dtaFrm)
+    idVar <- varArg(crrSub, "ID", crrCmd, allVar)
+    idxVar <- varArg(crrSub, "INDEX", crrCmd, allVar)
+    if (length(idVar) != 1 || length(idxVar) < 1 || any(grepl("^#", c(idVar, idxVar)))) {
+        warning("CASESTOVARS: ID (exactly one variable) and INDEX (existing variables) are required: not converted.",
+                call. = FALSE)
+        return(NULL)
+    }
+    for (ukwSub in c("COUNT", "VIND", "RENAME")) {
+        if (!is.null(subArg(crrSub, ukwSub))) {
+            warning(sprintf("CASESTOVARS: the subcommand %s is ignored.", ukwSub), call. = FALSE)
+        }
+    }
+    drpVar <- varArg(crrSub, "DROP", crrCmd, allVar)
+    if (length(drpVar) > 0) dtaFrm <- selCol(dtaFrm, setdiff(allVar, drpVar))
+    fixVr <- varArg(crrSub, "FIXED", crrCmd, allVar)
+    othVar <- setdiff(names(dtaFrm), c(idVar, idxVar, fixVr))
+    # AUTOFIX: variables that are constant within each case are fixed
+    crrAut <- subArg(crrSub, "AUTOFIX")
+    if ((is.null(crrAut) || !grepl("^NO", crrAut, ignore.case = TRUE)) && length(othVar) > 0) {
+        nmbId <- nrow(unique(dtaFrm[idVar]))
+        cstVar <- vapply(othVar, function(x) nrow(unique(dtaFrm[c(idVar, x)])) == nmbId, logical(1))
+        fixVr  <- c(fixVr, othVar[cstVar])
+        othVar <- othVar[!cstVar]
+    }
+    if (length(othVar) == 0) {
+        warning("CASESTOVARS: there are no variables that vary within the cases: not converted.", call. = FALSE)
+        return(NULL)
+    }
+    sepStr <- if (is.null(subArg(crrSub, "SEPARATOR"))) "." else unqStr(subArg(crrSub, "SEPARATOR"))
+    crrGrp <- subArg(crrSub, "GROUPBY")
+    grpBy  <- if (!is.null(crrGrp) && grepl("^INDEX", crrGrp, ignore.case = TRUE)) "vars" else "times"
+    outFrm <- long2wide_omv(dtaInp = dtaFrm, varTgt = othVar, varExc = if (length(fixVr) > 0) fixVr, varID = idVar,
+                            varTme = idxVar, varSep = sepStr, varOrd = grpBy, varAgg = "first", varSrt = idVar)
+
+    list(dta = outFrm, cmt = c(sprintf("# CASESTOVARS (long2wide_omv): ID: %s, INDEX: %s, varying: %s", idVar,
+                                       paste(idxVar, collapse = ", "), paste(othVar, collapse = ", ")),
+                               if (length(fixVr) > 0) paste("# fixed:", paste(fixVr, collapse = ", "))))
+}
+
+# converts VARSTOCASES using wide2long_omv (only one INDEX variable): the variables that are contained in a MAKE are
+# temporarily renamed to <new variable>@@<number> (the position in the MAKE) so that wide2long_omv can determine the
+# structure (excLvl = 1: the first part - the new variable - is not a condition but the target, otherwise the new
+# variables would be stacked, too); ID - varID (if it does not exist, the variable is created), NULL=DROP removes the
+# cases where all new variables are missing, KEEP and DROP select the other variables; COUNT is ignored (as warning)
+v2cSPS <- function(dtaFrm = NULL, crrCmd = "") {
+    crrSub <- spSub(crrCmd)
+    crrSub[1] <- trimws(sub("^VARSTOCASES\\s*", "", crrSub[1]))
+    crrSub <- crrSub[nzchar(crrSub)]
+    allVar <- names(dtaFrm)
+    ptnMke <- "^MAKE\\s+(\\S+)\\s+(?:(['\"]).*?\\2\\s+)?FROM\\s+(.*)$"
+    mkeSub <- grep("^MAKE\\s", crrSub, ignore.case = TRUE, value = TRUE)
+    if (length(mkeSub) == 0 || !all(grepl(ptnMke, mkeSub, ignore.case = TRUE, perl = TRUE))) {
+        warning("VARSTOCASES: the MAKE-subcommand(s) could not be analysed: not converted.", call. = FALSE)
+        return(NULL)
+    }
+    tgtNme <- sub(ptnMke, "\\1", mkeSub, ignore.case = TRUE, perl = TRUE)
+    srcLst <- lapply(sub(ptnMke, "\\3", mkeSub, ignore.case = TRUE, perl = TRUE),
+                     function(x) fixVar(strSpl(x, "\\s+"), crrCmd, allVar))
+    allSrc <- unlist(srcLst)
+    if (any(grepl("^#", allSrc)) || anyDuplicated(allSrc) > 0 || length(unique(lengths(srcLst))) != 1) {
+        warning(paste("VARSTOCASES: the MAKE-subcommands must refer to existing variables, a variable must not be used",
+                      "twice, and the number of variables must be the same: not converted."), call. = FALSE)
+        return(NULL)
+    }
+    idxArg <- subArg(crrSub, "INDEX")
+    if (!is.null(idxArg) && length(strSpl(gsub("\\([^)]*\\)", "", idxArg), "\\s+")) > 1) {
+        warning("VARSTOCASES: several INDEX variables are not supported: not converted.", call. = FALSE)
+        return(NULL)
+    }
+    idxNme <- if (is.null(idxArg)) "Index1" else sub("^(\\w+).*$", "\\1", idxArg)
+    idNme  <- subArg(crrSub, "ID")
+    if (!is.null(subArg(crrSub, "COUNT"))) warning("VARSTOCASES: the subcommand COUNT is ignored.", call. = FALSE)
+    if (any(c(tgtNme, idxNme) %in% setdiff(allVar, allSrc)) || anyDuplicated(tgtNme) > 0) {
+        warning("VARSTOCASES: the names of the new variables are already used or not unique: not converted.",
+                call. = FALSE)
+        return(NULL)
+    }
+    # KEEP / DROP: the variables that are not in a MAKE
+    kepVar <- varArg(crrSub, "KEEP", crrCmd, allVar)
+    drpVar <- varArg(crrSub, "DROP", crrCmd, allVar)
+    selVar <- if (length(kepVar) > 0) union(kepVar, allSrc) else setdiff(allVar, drpVar)
+    tmpFrm <- selCol(dtaFrm, intersect(allVar, selVar))
+    # the variables in MAKE are renamed to <new variable>@@<number> and wide2long_omv is called
+    sepStr <- "@@"
+    tmpNme <- unlist(lapply(seq_along(tgtNme), function(j) paste0(tgtNme[j], sepStr, seq_along(srcLst[[j]]))))
+    tmpFrm <- rnmFrm(tmpFrm, allSrc, tmpNme)
+    outFrm <- wide2long_omv(dtaInp = tmpFrm, varLst = tmpNme, varID = if (!is.null(idNme)) idNme else "ID",
+                            varTme = idxNme, varSep = sepStr, excLvl = 1)
+    if (identical(toupper(subArg(crrSub, "NULL")), "DROP")) {
+        outFrm <- selRow(outFrm, rowSums(!is.na(outFrm[tgtNme])) > 0)
+    }
+
+    list(dta = outFrm, cmt = c(sprintf("# VARSTOCASES (wide2long_omv): new variable(s): %s, INDEX: %s (a factor)",
+                                       paste(tgtNme, collapse = ", "), idxNme),
+                               if (is.null(idNme)) "# ID: the variable ID identifies the cases (SPSS: none)"))
+}
+
+# dispatches the commands that replace the data set
+rplSPS <- function(dtaFrm = NULL, crrCmd = "", fleDir = "", usePkg = "foreign", ...) {
+    names(dtaFrm) <- gsub("$", "_", names(dtaFrm), fixed = TRUE)
+    crrCmd <- fixDlr(crrCmd)
+    if        (grepl("^MATCH FILES", crrCmd)) {
+        mtcSPS(dtaFrm, crrCmd, fleDir, usePkg, ...)
+    } else if (grepl("^ADD FILES", crrCmd)) {
+        addSPS(dtaFrm, crrCmd, fleDir, usePkg, ...)
+    } else if (grepl("^CASESTOVARS", crrCmd)) {
+        c2vSPS(dtaFrm, crrCmd)
+    } else if (grepl("^VARSTOCASES", crrCmd)) {
+        v2cSPS(dtaFrm, crrCmd)
+    } else {
+        aggSPS(dtaFrm, crrCmd)
+    }
+}
+
+# the selection of cases with USE n THRU m (and FIRST, LAST), analogous to N OF CASES: the cases are numbered among the
+# cases that are still selected by earlier N OF CASES / SAMPLE (crrAlv); returns the selected cases (ids), and a
+# description (txt); NULL if the command can't be converted
+useCmd <- function(crrCmd = "", crrIds = integer(0), crrAlv = integer(0), tmsSrs = FALSE) {
+    crrAlv <- crrIds[crrIds %in% crrAlv]
+    crrPrm <- toupper(trimws(sub("\\s*/\\s*PERMANENT\\s*$", "", sub("\\.$", "", sub("^USE\\s+", "", crrCmd)),
+                                 ignore.case = TRUE)))
+    ptnRng <- "^(FIRST|[0-9]+)\\s+(THRU|TO)\\s+(LAST|[0-9]+)$"
+    if (tmsSrs || !grepl(ptnRng, crrPrm)) return(NULL)
+
+    bgnRow <- suppressWarnings(as.integer(sub(ptnRng, "\\1", crrPrm)))
+    endRow <- suppressWarnings(as.integer(sub(ptnRng, "\\3", crrPrm)))
+    if (is.na(bgnRow)) bgnRow <- 1L
+    if (is.na(endRow)) endRow <- length(crrAlv)
+    endRow <- min(endRow, length(crrAlv))
+    if (bgnRow < 1 || bgnRow > endRow) return(NULL)
+
+    list(ids = crrAlv[bgnRow:endRow], txt = sprintf("USE: the cases %d to %d are selected.", bgnRow, endRow))
+}
+
+# the word that describes the new data set that results from a command that replaces the data set
+rplWrd <- function(crrCmd = "") {
+    c(AGGREGATE = "aggregated", MATCH = "merged", ADD = "added", CASESTOVARS = "wide", VARSTOCASES = "long")[[
+        sub("^(AGGREGATE|MATCH|ADD|CASESTOVARS|VARSTOCASES).*$", "\\1", crrCmd)]]
 }

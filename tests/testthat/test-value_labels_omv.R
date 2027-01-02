@@ -194,3 +194,24 @@ test_that("cnvCol converts SPSS value labels (haven / foreign) to factors that r
     expect_identical(levels(dtaFgn$g), c("male", "female"))
     expect_identical(attr(dtaFgn$g, "values"), 1:2)
 })
+
+test_that("setVlL handles factors with numbers as levels and columns that can't be labelled", {
+    # a factor whose levels are numbers (no attribute "values"): the levels are used as codes
+    crrRes <- setVlL(factor(c("1", "2", "1")), c("1", "2"), c("male", "female"))
+    expect_identical(crrRes$msg, "")
+    expect_identical(levels(crrRes$col), c("male", "female"))
+    expect_identical(attr(crrRes$col, "values"), c(1L, 2L))
+    expect_identical(as.character(crrRes$col), c("male", "female", "male"))
+    # string columns without any value and without values to label
+    crrRes <- setVlL(c(NA_character_, NA_character_), character(0), character(0))
+    expect_null(crrRes$col)
+    expect_match(crrRes$msg, "does not contain any value")
+    # numeric columns without any value
+    crrRes <- setVlL(c(NA_real_, NA_real_), "1", "a")
+    expect_null(crrRes$col)
+    expect_match(crrRes$msg, "does not contain any value")
+    # types that are not supported
+    crrRes <- setVlL(as.Date("2020-01-01") + 0:1, "1", "a")
+    expect_null(crrRes$col)
+    expect_match(crrRes$msg, "type of the variable is not supported")
+})

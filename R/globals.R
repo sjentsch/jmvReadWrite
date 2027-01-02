@@ -161,8 +161,14 @@ clsRmv <- function() {
 # convert columns to another class (e.g., integer to factor) preserving attributes, check whether
 # a column contains / can be converted into integers, and convert undefined characters into UTF-8
 
+# The target type "ordered" converts into a factor first (see below) and then into an ordered factor. If the levels are
+# numbers (e.g., a character column or a factor with the levels "1", "10", "2"), they are sorted numerically before
+# (this differs from SPSS, where the order is given by the values, but is most likely what is intended). For text
+# values, the order is the one of the factor levels (alphabetical if the source is not a factor), which is why a warning
+# is issued in this case.
 cnvCol <- function(crrCol = NULL, tgtTyp = "character") {
     if (methods::is(crrCol, tgtTyp)) return(crrCol)
+    wasFct <- is.factor(crrCol)
 
     # store attributes
     crrAtt <- attributes(crrCol)
@@ -170,6 +176,9 @@ cnvCol <- function(crrCol = NULL, tgtTyp = "character") {
     # pre-processing (convert date, trim spaces and round where necessary)
     if (methods::is(crrCol, "POSIXct")) crrCol <- as.Date(crrCol)
     if (is.character(crrCol)) crrCol <- trimws(crrCol)
+    # character columns: values that can't be converted into numbers would become NA (the warning replaces R's own)
+    lstNum <- is.character(crrCol) && tgtTyp %in% c("integer", "numeric") && !numFnC(crrCol)
+    if (lstNum) warning("Not all values can be converted into numbers: those are set to missing (NA).", call. = FALSE)
     if (is.numeric(crrCol) && tgtTyp ==  "integer") crrCol <- round(crrCol)
     # actual conversion; jamovi stores factors differently depending on whether they have the dataType Integer or Text
     if (is.factor(crrCol) && tgtTyp %in% c("integer", "numeric")) {
@@ -179,7 +188,7 @@ cnvCol <- function(crrCol = NULL, tgtTyp = "character") {
         } else {
         crrCol <- if (intFnC(crrCol)) methods::as(as.character(crrCol), tgtTyp) else as.integer(crrCol) - 1L
         }
-    } else if (tgtTyp == "factor") {
+    } else if (tgtTyp %in% c("factor", "ordered")) {
         # tibble: conversion if the source is a column with the type dbl+lbl
         if ("labels" %in% names(crrAtt)) {
             crrCol <- fctVlL(crrCol, unname(crrAtt$labels), names(crrAtt$labels))
@@ -192,8 +201,27 @@ cnvCol <- function(crrCol = NULL, tgtTyp = "character") {
         } else {
             crrCol <- as.factor(crrCol)
         }
+        if (tgtTyp == "ordered") {
+            # the order of the levels is given by the codes if there are any (attribute "values")
+            if (length(attr(crrCol, "values")) != nlevels(crrCol)) {
+                if (nlevels(crrCol) > 1 && numFnC(crrCol)) {
+                    lvlNum <- as.numeric(levels(crrCol))
+                    if (is.unsorted(lvlNum)) {
+                        ordAtt <- attributes(crrCol)
+                        crrCol <- factor(as.character(crrCol), levels = levels(crrCol)[order(lvlNum)])
+                        for (ordNme in setdiff(names(ordAtt), c("levels", "class", "names"))) {
+                            attr(crrCol, ordNme) <- ordAtt[[ordNme]]
+                        }
+                    }
+                } else if (!wasFct && nlevels(crrCol) > 1 && !numFnC(crrCol)) {
+                    warning("The values are text: they were ordered alphabetically, which may not be the intended order.",
+                            call. = FALSE)
+                }
+            }
+            class(crrCol) <- c("ordered", "factor")
+        }
     } else {
-        crrCol <- methods::as(crrCol, tgtTyp)
+        crrCol <- if (lstNum) suppressWarnings(methods::as(crrCol, tgtTyp)) else methods::as(crrCol, tgtTyp)
     }
     if (length(dffAtt) > 0) crrCol <- setAtt(attLst = dffAtt, inpObj = crrAtt, outObj = as.data.frame(crrCol))[[1]]
 
@@ -225,6 +253,28 @@ fctVlL <- function(crrVlu = NULL, lblVlu = NULL, lblNme = character(0)) {
     if (!all(allVlu %in% crrVlu)) attr(outCol, "jmv-retain-unused") <- TRUE
 
     outCol
+}
+
+# determine whether the values of a column can be converted into numbers: numeric and logical columns and factors with
+# the attribute "values" (the codes of the levels) can; for character columns and factors without codes, the (trimmed)
+# values / levels are checked (missing values and empty strings are ignored since they don't get lost)
+numFnC <- function(crrCol = NULL) {
+    if (is.numeric(crrCol) || is.logical(crrCol)) return(TRUE)
+    if (is.factor(crrCol) && length(attr(crrCol, "values")) == nlevels(crrCol) && nlevels(crrCol) > 0) return(TRUE)
+    facLvl <- if (is.factor(crrCol)) levels(crrCol) else unique(trimws(crrCol))
+    facLvl <- facLvl[!is.na(facLvl) & nzchar(facLvl)]
+
+    !anyNA(suppressWarnings(as.numeric(facLvl)))
+}
+
+# removes the quotation marks around a string (SPSS: a quotation mark within a string is doubled, e.g. 'it''s'); leading
+# and trailing spaces are removed; strings that are not quoted are not changed (apart from the spaces)
+unqStr <- function(inpStr = character(0)) {
+    vapply(trimws(inpStr), function(x) {
+        qtdChr <- substr(x, 1, 1)
+        if (qtdChr %in% c("'", "\"")) x <- gsub(strrep(qtdChr, 2), qtdChr, substr(x, 2, nchar(x) - 1), fixed = TRUE)
+        x
+    }, character(1), USE.NAMES = FALSE)
 }
 
 intFnC <- function(crrCol = NULL) {

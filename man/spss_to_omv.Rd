@@ -64,10 +64,42 @@ fleSPS or as code via crrSPS). The SPSS-syntax is then converted into jamovi-syn
 analyses (using \code{\link[=create_analyses_omv]{create_analyses_omv()}}; since this function is not yet available, the converted
 syntax is currently returned and \code{fleOut} is not yet used).
 \item Exactly one of fleSPV, fleSPS, and crrSPS has to be given.
-\item The commands \code{COMPUTE}, \code{RECODE}, \code{IF}, and \verb{DO IF} ... \verb{END IF} are executed on the data set using
-\code{\link[=calculate_vars_omv]{calculate_vars_omv()}}; if that fails, an error is thrown (the following analyses would be based on
-a wrong data set). \code{FILTER}, \verb{USE ALL}, \verb{DELETE VARIABLES}, and \verb{SORT CASES} are applied as well. SPSS-commands
-that are not (yet) converted lead to a warning and are included as comment in the converted syntax.
+\item All modifications of the data set are carried out first: the commands \code{COMPUTE}, \code{RECODE}, \code{IF}, and \verb{DO IF} ...
+\verb{END IF} are executed on the data set using \code{\link[=calculate_vars_omv]{calculate_vars_omv()}}; if that fails, an error is
+thrown (the following analyses would be based on a wrong data set). Value labels (\verb{VALUE LABELS}, \verb{ADD VALUE LABELS}) are assigned using \code{\link[=value_labels_omv]{value_labels_omv()}}. \verb{SORT CASES} is only executed for the last
+command (earlier ones are commented, unless commands that depend on the order of the cases follow: \verb{N OF CASES},
+\code{SAMPLE}, \verb{$CASENUM}, \code{LAG}, \code{OFFSET}, and \code{ROW}). \verb{DELETE VARIABLES} is executed after the analyses were
+converted (variables that are used in analyses are retained). Since all analyses use the final data set,
+variables that are modified (e.g., recoded) after an analysis was run differ from SPSS.
+\item jamovi has no equivalent of \code{FILTER}, \verb{USE ALL}, \verb{N OF CASES}, \code{SAMPLE}, and \verb{SPLIT FILE} that applies to all
+analyses (a filter in jamovi can't be used inside of the syntax of jmv-analyses). The analyses that follow these
+commands therefore use variables that are filtered using Computed variables (\verb{<variable>_<suffix> = FILTER(<variable>, <condition>)}; they are added to the data set). For \verb{FILTER BY}, the suffixes are F01, F02, ...
+(one for each different filter; if the filter variable was calculated using \code{COMPUTE}, its formula is used as
+condition), for \verb{N OF CASES} and \code{SAMPLE} S1, S2, ... (the cases are selected via \code{ROW()}; the sample is drawn
+when converting and differs from the one drawn by SPSS), and for the groups of \verb{T-TEST GROUPS=} and \verb{NPAR TESTS}
+with \code{M-W} G. For \verb{SPLIT FILE}, the suffix is the level (or the combination of levels) of the variable(s), and the
+analyses are repeated for each of them. \verb{FILTER OFF} and \verb{SPLIT FILE OFF} (and \verb{USE ALL} for \code{FILTER} and
+\code{SAMPLE} / \verb{N OF CASES}) cause that the original variables are used again. SPSS-commands that are not (yet)
+converted lead to a warning and are included as comment in the converted syntax.
+\item \code{INCLUDE} and \code{INSERT} are expanded (for \code{fleSPS} and \code{crrSPS}; the syntax files are looked for at the given
+position, in the directory of \code{fleSPS}, and in the current working directory; \code{.spv}-files already contain the
+executed commands). Commands that could not be expanded (file not found, circular references) lead to a warning.
+\item \code{AGGREGATE} is converted using \code{aggregate_omv} (the functions required, e.g., mean or median, are determined
+first, and calculated for the variables that are aggregated) and \code{arrange_cols_omv} (which removes the columns
+that are not required). \code{MODE=ADDVARIABLES} adds the new variables to the data set. If the data set is replaced
+(\code{MODE=REPLACE}, the default), the commands that follow use the aggregated data, which are returned as an
+additional entry (named "\if{html}{\out{<data file>}}_aggregated"). Supported functions: \code{N}, \code{NU}, \code{NMISS}, \code{NUMISS}, \code{MEAN},
+\code{MEDIAN}, \code{SUM}, \code{SD}, \code{MIN}, and \code{MAX} (others lead to a warning); cases with missing values in the break
+variables are excluded. Writing to other files (\code{OUTFILE='<file>'}) is not converted.
+\item Variables are modified using the jmvReadWrite-functions: \verb{VARIABLE LABELS} (\code{label_vars_omv}), \verb{VARIABLE LEVEL}
+(the type of the column determines the measure type in jamovi: \code{SCALE} - numeric, \code{NOMINAL} - factor, \code{ORDINAL} -
+ordered factor), \verb{RENAME VARIABLES} (analyses before the command use the new names; \code{rename_vars_omv} is planned),
+\verb{SORT VARIABLES} (\code{NAME}, \code{LABEL}, \code{MEASURE}), \verb{DELETE VARIABLES}, \code{KEEP} / \code{DROP} / \code{RENAME} in \verb{GET FILE}
+(\code{arrange_cols_omv}, which keeps the attributes of the data set and the columns), and \verb{SORT CASES} (\code{sort_omv}).
+\item \verb{MATCH FILES} (\code{merge_cols_omv}), \verb{ADD FILES} (\code{merge_rows_omv}), \code{CASESTOVARS} (\code{long2wide_omv}), and
+\code{VARSTOCASES} (\code{wide2long_omv}) replace the data set like \code{AGGREGATE} (see above): the commands that follow use
+the new data, which are returned as an additional entry ("\if{html}{\out{<data file>}}_merged", "_added", "_wide", "_long"). \verb{USE n THRU m} (also with \code{FIRST} and \code{LAST}) is converted like \verb{N OF CASES} (it replaces a \verb{FILTER BY}, \verb{USE ALL} makes
+all cases available again).
 \item SPSS-files and the syntax contained in them can involve several data files. In such case, the extracted analyses
 are distributed between the same data files, and a warning is issued.
 \item The SPSS data files need to be either in the place referred to in the SPSS files (full path), the directory

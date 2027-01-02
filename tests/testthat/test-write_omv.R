@@ -308,3 +308,27 @@ test_that("write_omv works", {
     expect_identical(cnvCol(tmpCol, tgtTyp = "integer"), round(tmpCol), tolerance = 1e-6)
     expect_identical(attr(cnvCol(tmpCol, tgtTyp = "integer"), "Trial"), "Check whether attribute is preserved")
 })
+
+test_that("clnArg converts formulas into the arguments of jmv-functions", {
+    skip_if_not_installed("jmvcore")
+    dtaFrm <- data.frame(y = c(1, 2, 3, 4), a = c(1, 2, 1, 2), b = c(1, 1, 2, 2))
+    # the data are removed from the options, the formula is replaced by dep, factors, and modelTerms
+    optRes <- clnArg(list(data = dtaFrm, formula = y ~ a + b, ci = TRUE), "ANOVA")
+    expect_named(optRes, c("ci", "dep", "factors", "modelTerms"), ignore.order = TRUE)
+    expect_identical(optRes[["ci"]], TRUE)
+    expect_identical(optRes[["dep"]], "y")
+    expect_identical(optRes[["factors"]], c("a", "b"))
+    expect_identical(optRes[["modelTerms"]], jmvcore::decomposeFormula(~ a + b))
+    # dep, factors, and modelTerms that are given are retained
+    optRes <- clnArg(list(data = dtaFrm, formula = y ~ a + b, dep = "z", factors = "a", modelTerms = list("a")), "ANOVA")
+    expect_identical(optRes[["dep"]], "z")
+    expect_identical(optRes[["factors"]], "a")
+    expect_identical(optRes[["modelTerms"]], list("a"))
+    expect_false(utils::hasName(optRes, "formula"))
+    # formulas in emMeans, modelTerms, and postHoc are decomposed
+    optRes <- clnArg(list(emMeans = ~ a:b, modelTerms = ~ a + b, postHoc = ~ a, ci = FALSE), "ANOVA")
+    expect_identical(optRes[["emMeans"]], jmvcore::decomposeFormula(~ a:b))
+    expect_identical(optRes[["modelTerms"]], jmvcore::decomposeFormula(~ a + b))
+    expect_identical(optRes[["postHoc"]], jmvcore::decomposeFormula(~ a))
+    expect_identical(optRes[["ci"]], FALSE)
+})
